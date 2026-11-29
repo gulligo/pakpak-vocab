@@ -316,6 +316,10 @@ dialog::backdrop { background: transparent; }
 .lset select { height: 42px; min-width: 150px; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; padding: 0 8px; background: #fff; }
 .spfree { display: flex; gap: 10px; align-items: center; margin: 0 0 6px; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .spfree[hidden] { display: none; }
+.spfree { flex-wrap: wrap; }
+.spgrid { display: flex; align-items: center; gap: 4px; color: var(--text); }
+.spgrid select { height: 32px; font-size: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.tile .loc { position: absolute; right: 4px; bottom: 4px; background: rgba(26,115,232,.9); color: #fff; border-radius: 10px; font-size: 11px; padding: 2px 7px; line-height: 1.3; }
 .spfree .btn { flex: none; }
 .tset { display: flex; gap: 14px; align-items: center; padding: 6px 14px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
 .tset select { height: 32px; box-shadow: none; border: 1px solid var(--border); font-size: 13px; padding: 0 6px; max-width: none; }
@@ -617,6 +621,9 @@ dialog::backdrop { background: transparent; }
     </div>
     <div class="spfree" id="sp-free" hidden>
       <button class="btn pri" id="sp-add" type="button">+ 칸</button>
+      <span class="spgrid">가로 <select id="sp-gc"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option><option value="4">4</option></select> × 세로 <select id="sp-gr"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5" selected>5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option></select>
+        <select id="sp-go"><option value="col">↓ 세로 먼저</option><option value="row">→ 가로 먼저</option></select>
+        <button class="btn" id="sp-fill" type="button">칸 채우기</button></span>
       <span>네모 모서리를 끌어 단어 하나에 맞추세요. 만든 순서가 단어 순서이고, 네모 위쪽 ✕를 누르면 지워집니다.</span>
     </div>
     <div class="note" style="margin:0 0 6px;line-height:1.5">동그란 손잡이를 끌어서 맞추세요. 빨간 선은 칸 경계, 파란 테두리는 위·아래·좌·우 끝입니다. 파란 테두리 바깥(예: "01강" 제목)은 잘려 나갑니다.</div>
@@ -897,7 +904,7 @@ dialog::backdrop { background: transparent; }
     var wide = x.sw && x.sh && x.sw / x.sh > 2.5;
     return '<button class="tile' + (wide ? ' wide' : '') + (memo ? ' memo' : '') + (seen ? ' seen' : '') + (rd ? ' reading' : '') + '" data-id="' + esc(x.id) + '" type="button">' +
       (x.photo ? '<img loading="lazy" draggable="false" alt="' + esc(x.title || '') + '"' + ar + ' src="' + esc(photoUrl(x)) + '">' : '<span class="nm">' + esc(x.title || '') + '</span>') +
-      (PKSET[tkey(x.title)] ? '<span class="pk">팍</span>' : '') + (memo ? '<span class="mk">📝</span>' : '') + (seen ? '<span class="sk">찾아봄 ' + SEEN[x.id] + '번</span>' : '') + '</button>';
+      (PKSET[tkey(x.title)] ? '<span class="pk">팍</span>' : '') + (memo ? '<span class="mk">📝</span>' : '') + (seen ? '<span class="sk">찾아봄 ' + SEEN[x.id] + '번</span>' : '') + (inSearch ? '<span class="loc">' + esc(label(x)) + '</span>' : '') + '</button>';
   }
   function studyBtn(v, p) {
     var t = today(), due = 0, nw = 0;
@@ -919,7 +926,7 @@ dialog::backdrop { background: transparent; }
       var found = q ? bookSort(words()).filter(function (x) { return (String(x.title || '') + '\n' + (x.memo || '')).toLowerCase().indexOf(q) >= 0; }) : [];
       if (found.length) h = '<div class="tgrid">' + found.map(function (x) { return tileHtml(x, true); }).join('') + '</div>';
       n = found.length;
-      em.textContent = q ? '찾는 단어가 없습니다.' : '찾을 단어를 입력하세요. (1권·2권 전체에서 찾습니다)';
+      em.textContent = q ? '찾는 단어가 없습니다.' : '찾을 단어를 입력하세요. (모든 권에서 찾습니다)';
     } else {
       var all = bookSort(words()).filter(function (x) { return volOf(x) === vol; });
       partsOf(vol).forEach(function (p) {
@@ -1042,7 +1049,7 @@ dialog::backdrop { background: transparent; }
       if (s) { openStudy(Number(s.dataset.study), s.dataset.m); return; }
       var t = e.target.closest('.tile'); if (!t) return;
       if (longDone) { longDone = false; return; }
-      if (searching) { SEEN[t.dataset.id] = (SEEN[t.dataset.id] || 0) + 1; lsSet('jg-seen', SEEN); setTimeout(renderMn, 300); }
+      if (searching) { SEEN[t.dataset.id] = (SEEN[t.dataset.id] || 0) + 1; lsSet('jg-seen', SEEN); setTimeout(renderMn, 300); var fx = MN.get(t.dataset.id); if (fx) toast(label(fx) + '에 있는 단어입니다'); }
       openCards(t.dataset.id);
     });
   })();
@@ -2065,6 +2072,17 @@ dialog::backdrop { background: transparent; }
       ctx.fillStyle = '#fff'; ctx.fillText(String(i + 1), cx, cy + 1);
     });
   }
+  // 가로×세로로 칸을 한꺼번에 만듦 (그림 전체를 고르게 나눔, 번호는 세로 먼저 또는 가로 먼저)
+  $('sp-fill').addEventListener('click', function () {
+    if (!SP) return;
+    var C = Number($('sp-gc').value) || 1, R = Number($('sp-gr').value) || 1, colFirst = $('sp-go').value === 'col', g = 0.004;
+    if (SP.boxes.length && !confirm('지금 있는 칸을 지우고 ' + C + ' × ' + R + '칸으로 새로 만들까요?')) return;
+    SP.boxes = [];
+    var add = function (c, r) { SP.boxes.push({ x0: c / C + g, x1: (c + 1) / C - g, y0: r / R + g, y1: (r + 1) / R - g }); };
+    if (colFirst) { for (var c = 0; c < C; c++) for (var r = 0; r < R; r++) add(c, r); }
+    else { for (var r2 = 0; r2 < R; r2++) for (var c2 = 0; c2 < C; c2++) add(c2, r2); }
+    drawFree();
+  });
   $('sp-add').addEventListener('click', function () {
     if (!SP) return;
     var k = SP.boxes.length, b, last = SP.boxes[k - 1];
