@@ -429,8 +429,12 @@ dialog::backdrop { background: transparent; }
   <div class="sheet">
     <h3>연상단어 추가</h3>
     <div class="two">
-      <div><label>권</label><input id="s-vol" type="number" inputmode="numeric" min="1" max="2"></div>
+      <div><label>권 번호</label><input id="s-vol" type="number" inputmode="numeric" min="1" max="9"></div>
       <div><label>강</label><input id="s-part" type="number" inputmode="numeric" min="1"></div>
+    </div>
+    <div class="two">
+      <div style="flex:2"><label>권 이름</label><input id="s-vname" type="text"></div>
+      <div><label>권 순서</label><input id="s-vord" type="number" inputmode="numeric" min="1"></div>
     </div>
     <button class="big a" id="s-page" type="button">📄 페이지 사진으로 단어 추가</button>
     <button class="big b" id="s-mp3" type="button">🎵 이 강 mp3 올리기 / 바꾸기</button>
@@ -633,7 +637,7 @@ dialog::backdrop { background: transparent; }
   <div class="nread" id="n-read" hidden></div>
   <div class="mf">
     <div class="three">
-      <div><label>권</label><input id="n-vol" type="number" inputmode="numeric" min="1" max="2"></div>
+      <div><label>권</label><input id="n-vol" type="number" inputmode="numeric" min="1" max="9"></div>
       <div><label>강</label><input id="n-part" type="number" inputmode="numeric" min="1"></div>
       <div><label>쪽 (강 안에서)</label><input id="n-pno" type="number" inputmode="numeric" min="1"></div>
     </div>
@@ -811,16 +815,27 @@ dialog::backdrop { background: transparent; }
   function pages() { return MN.list().filter(function (x) { return kindOf(x) === 'page'; }); }
   function audios() {
     return MN.list().filter(function (x) { return kindOf(x) === 'audio'; })
-      .sort(function (a, b) { return (volOf(a) - volOf(b)) || ((a.part || 0) - (b.part || 0)); });
+      .sort(function (a, b) { return vcmp(a, b) || ((a.part || 0) - (b.part || 0)); });
   }
   function bookSort(list) {
     return list.slice().sort(function (a, b) {
-      return (volOf(a) - volOf(b)) || ((a.part || 0) - (b.part || 0)) ||
+      return vcmp(a, b) || ((a.part || 0) - (b.part || 0)) ||
              ((a.pno || 0) - (b.pno || 0)) || ((a.ord || 0) - (b.ord || 0)) || ((a.created || 0) - (b.created || 0));
     });
   }
   function audioOf(v, p) { return MN.get('a-' + v + '-' + p); }
-  function label(x) { return volOf(x) + '권 ' + (x.part || '') + '강'; }
+  // 권 이름·순서 (서버에 저장되어 두 폰이 같이 씀)
+  function vinfo(n) { var x = MN.get('vn-' + n); return x && !x.del ? x : null; }
+  function vname(n) { var x = vinfo(n); return (x && String(x.name || '').trim()) || (n + '권'); }
+  function vord(n) { var x = vinfo(n); return x && x.ord ? Number(x.ord) : n; }
+  function vrank(n) { var x = vinfo(n); return x && x.ord ? Number(x.ord) * 100 + n * 0.01 : n * 100 + 50; }
+  function vcmp(a, b) { return vrank(volOf(a)) - vrank(volOf(b)); }
+  function volsAll() {
+    var s = { 1: true }; s[vol] = true;
+    MN.list().forEach(function (x) { if (x.vol && (kindOf(x) === 'word' || kindOf(x) === 'page' || kindOf(x) === 'audio' || kindOf(x) === 'vname')) s[x.vol] = true; });
+    return Object.keys(s).map(Number).sort(function (a, b) { return vrank(a) - vrank(b); });
+  }
+  function label(x) { return vname(volOf(x)) + ' ' + (x.part || '') + '강'; }
 
   /* ================= 상태 ================= */
   var vol = lsGet('jg-vol', 1);
@@ -858,7 +873,7 @@ dialog::backdrop { background: transparent; }
   /* ================= 연상단어 화면 ================= */
   function renderPills() {
     var ps = partsOf(vol), p = sel();
-    $('volbtn').textContent = vol + '권';
+    $('volbtn').textContent = vname(vol);
     var h = '';
     ps.forEach(function (n) { h += '<button class="pill' + (p === n ? ' on' : '') + '" data-p="' + n + '">' + n + '강</button>'; });
     $('pills').innerHTML = h || '<span class="c-mut" style="font-size:13px;padding:8px 4px">+ 버튼으로 첫 페이지를 넣으세요</span>';
@@ -913,7 +928,7 @@ dialog::backdrop { background: transparent; }
         h += ws.length ? '<div class="tgrid">' + ws.map(function (x) { return tileHtml(x, false); }).join('') + '</div>' : '<div class="c-mut" style="font-size:13px;padding:4px 2px">아직 단어가 없습니다</div>';
         n++;
       });
-      em.textContent = vol + '권에 아직 단어가 없습니다.\n+ 버튼으로 페이지 사진을 넣으세요.';
+      em.textContent = vname(vol) + '에 아직 단어가 없습니다.\n+ 버튼으로 페이지 사진을 넣으세요.';
     }
     var y = window.scrollY;
     listEl.innerHTML = h;
@@ -927,6 +942,26 @@ dialog::backdrop { background: transparent; }
     var y = el.getBoundingClientRect().top + window.scrollY - hdrH() - 4;
     window.scrollTo({ top: Math.max(0, y), behavior: smooth ? 'smooth' : 'auto' });
   }
+  // 폰을 돌려도 보던 자리 그대로: 화면 맨 위에 보이던 칸을 기억했다가 돌린 뒤 그 칸으로 다시 맞춤
+  var ANC = null, lastW = window.innerWidth, rotAt = 0;
+  function saveAnchor() {
+    if (tab !== 'mn' || searching) return;
+    var hh = hdrH(), els = document.querySelectorAll('#mn-list .tile, #mn-list .phd');
+    for (var i = 0; i < els.length; i++) { var r = els[i].getBoundingClientRect(); if (r.bottom > hh + 4) { ANC = { id: els[i].dataset.id || null, p: els[i].dataset.p || null, off: r.top - hh }; break; } }
+  }
+  function restoreAnchor(a) {
+    if (!a || tab !== 'mn' || searching) return;
+    var el = a.id ? $('mn-list').querySelector('.tile[data-id="' + a.id + '"]') : $('mn-list').querySelector('.phd[data-p="' + a.p + '"]');
+    if (!el) return;
+    window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.scrollY - hdrH() - Math.max(0, a.off)));
+  }
+  window.addEventListener('resize', function () {
+    if (window.innerWidth === lastW) return;
+    lastW = window.innerWidth; rotAt = Date.now(); var a = ANC;
+    setTimeout(function () { restoreAnchor(a); }, 250);
+    setTimeout(function () { restoreAnchor(a); ANC = a; }, 750);
+  });
+  window.addEventListener('scroll', function () { if (Date.now() - rotAt > 900) saveAnchor(); }, { passive: true });
   var spyT = 0;
   window.addEventListener('scroll', function () {
     if (tab !== 'mn' || searching || spyT) return;
@@ -945,7 +980,7 @@ dialog::backdrop { background: transparent; }
   }, { passive: true });
   MN.onchange = function () { renderMn(); if ($('vdlg').open) renderViewer(); if (tab === 'pak') render(); };
 
-  $('volbtn').addEventListener('click', function () { vol = vol === 1 ? 2 : 1; lsSet('jg-vol', vol); $('pills').scrollLeft = 0; pendingJump = true; renderMn(); });
+  $('volbtn').addEventListener('click', function () { var vs = volsAll(), k = vs.indexOf(vol); vol = vs[(k + 1) % vs.length]; lsSet('jg-vol', vol); $('pills').scrollLeft = 0; pendingJump = true; renderMn(); });
   $('pills').addEventListener('click', function (e) {
     var b = e.target.closest('.pill'); if (!b) return;
     var p = Number(b.dataset.p);
@@ -1057,14 +1092,14 @@ dialog::backdrop { background: transparent; }
     if (!tr) {
       $('player').hidden = true;
       $('pnone').hidden = !p;
-      $('pnone').textContent = vol + '권 ' + p + '강 mp3가 없습니다 · + 버튼에서 올릴 수 있습니다';
+      $('pnone').textContent = vname(vol) + ' ' + p + '강 mp3가 없습니다 · + 버튼에서 올릴 수 있습니다';
       return;
     }
     $('pnone').hidden = true;
     $('player').hidden = false;
     var playing = curTrack === tr.id && !au.paused;
     var other = p && (volOf(tr) !== vol || tr.part !== p);
-    $('pl-title').innerHTML = esc(label(tr)) + (playing ? ' <small>재생 중</small>' : '') + (other && audioOf(vol, p) ? ' <small>· 눌러서 ' + vol + '권 ' + p + '강으로</small>' : '');
+    $('pl-title').innerHTML = esc(label(tr)) + (playing ? ' <small>재생 중</small>' : '') + (other && audioOf(vol, p) ? ' <small>· 눌러서 ' + vname(vol) + ' ' + p + '강으로</small>' : '');
     $('pl-btn').innerHTML = playing ? '&#10074;&#10074;' : '&#9654;';
     if (curTrack !== tr.id) { $('pl-seek').value = 0; $('pl-cur').textContent = '0:00'; $('pl-dur').textContent = ''; }
   }
@@ -1131,15 +1166,28 @@ dialog::backdrop { background: transparent; }
   /* ================= + 메뉴 ================= */
   function openSheet() {
     var p = sel();
-    $('s-vol').value = vol;
+    $('s-vol').value = vol; fillVname();
     var lp = lsGet('jg-lastpart', ''); $('s-part').value = lp ? String(lp) : '';
     $('sheet').hidden = false;
   }
-  function closeSheet() { $('sheet').hidden = true; }
+  function fillVname() {
+    var n = Math.max(1, Math.min(9, int($('s-vol').value, 1))), x = vinfo(n);
+    $('s-vname').value = x ? String(x.name || '') : '';
+    $('s-vord').value = String(vord(n));
+  }
+  $('s-vol').addEventListener('input', fillVname);
+  async function saveVname() {
+    var n = Math.max(1, Math.min(9, int($('s-vol').value, 1))), x = vinfo(n);
+    var nm = $('s-vname').value.trim(), od = int($('s-vord').value, n);
+    if ((x ? String(x.name || '') : '') === nm && vord(n) === od) return;
+    await MN.put(Object.assign({}, x || { id: 'vn-' + n, kind: 'vname', vol: n, created: Date.now() }, { name: nm, ord: od }));
+    renderMn();
+  }
+  function closeSheet() { saveVname(); $('sheet').hidden = true; }
   $('s-close').addEventListener('click', closeSheet);
   $('sheet').addEventListener('click', function (e) { if (e.target.id === 'sheet') closeSheet(); });
   var target = { vol: 1, part: 1 };
-  function readSheet() { target = { vol: Math.min(2, int($('s-vol').value, 1)), part: int($('s-part').value, 0) }; if (target.part) lsSet('jg-lastpart', target.part); }
+  function readSheet() { saveVname(); target = { vol: Math.max(1, Math.min(9, int($('s-vol').value, 1))), part: int($('s-part').value, 0) }; if (target.part) lsSet('jg-lastpart', target.part); }
   function needPart() { if (target.part) return false; toast('강 번호를 입력해 주세요'); $('s-part').focus(); return true; }
   $('s-page').addEventListener('click', function () { readSheet(); if (needPart()) return; closeSheet(); $('pfile').value = ''; $('pfile').click(); });
   $('s-mp3').addEventListener('click', function () { readSheet(); if (needPart()) return; closeSheet(); $('afile').value = ''; $('afile').click(); });
@@ -1147,12 +1195,12 @@ dialog::backdrop { background: transparent; }
     var f = $('afile').files && $('afile').files[0];
     if (!f) return;
     var id = 'a-' + target.vol + '-' + target.part, old = MN.get(id);
-    toast(target.vol + '권 ' + target.part + '강 mp3 올리는 중…');
+    toast(vname(target.vol) + ' ' + target.part + '강 mp3 올리는 중…');
     try {
       await upload(id, f, f.type || 'audio/mpeg');
       await MN.put({ id: id, kind: 'audio', vol: target.vol, part: target.part, av: ((old && old.av) || 0) + 1, created: (old && old.created) || Date.now() });
       if (curTrack === id) { au.pause(); curTrack = null; }
-      toast(target.vol + '권 ' + target.part + '강 mp3를 올렸습니다');
+      toast(vname(target.vol) + ' ' + target.part + '강 mp3를 올렸습니다');
     } catch (e) { toast('mp3를 올리지 못했습니다. 인터넷 연결을 확인해 주세요'); }
   });
 
@@ -1175,7 +1223,7 @@ dialog::backdrop { background: transparent; }
     if (m === 'due') list = list.filter(function (x) { var r = srsOf(x.id); return r && r.due <= t; });
     var ids = list.map(function (x) { return x.id; });
     if (!ids.length) return;
-    V = { type: 'card', mode: 'study', label: vol + '권 ' + part + '강 ' + (m === 'due' ? '복습' : '클카'), ids: ids, i: 0, again: {}, total: ids.length };
+    V = { type: 'card', mode: 'study', label: vname(vol) + ' ' + part + '강 ' + (m === 'due' ? '복습' : '클카'), ids: ids, i: 0, again: {}, total: ids.length };
     $('vdlg').showModal(); renderViewer();
   }
   function mnHtml(s) { return esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>'); }
@@ -1448,7 +1496,7 @@ dialog::backdrop { background: transparent; }
   /* ================= 단어 모음 (알파벳순) ================= */
   function abcWords() {
     return words().filter(function (x) { return String(x.title || '').trim(); }).sort(function (a, b) {
-      return a.title.trim().toLowerCase().localeCompare(b.title.trim().toLowerCase(), 'en') || (volOf(a) - volOf(b)) || ((a.part || 0) - (b.part || 0));
+      return a.title.trim().toLowerCase().localeCompare(b.title.trim().toLowerCase(), 'en') || vcmp(a, b) || ((a.part || 0) - (b.part || 0));
     });
   }
   var abHard = false;
@@ -1614,7 +1662,7 @@ dialog::backdrop { background: transparent; }
     var key = vol + '-' + p;
     if (SQ.on && SQ.src === key) { seqStop(); return; }
     LP = p;
-    $('l-title').textContent = vol + '권 ' + p + '강 듣기';
+    $('l-title').textContent = vname(vol) + ' ' + p + '강 듣기';
     $('l-rep').value = String(SQ.reps); $('l-ord').value = SQ.ord; $('l-gap').value = String(SQ.gap);
     $('lsheet').hidden = false;
   }
@@ -2293,7 +2341,7 @@ dialog::backdrop { background: transparent; }
   $('n-back').addEventListener('click', closeNames);
   $('ndlg').addEventListener('cancel', function (e) { e.preventDefault(); closeNames(); });
   $('n-save').addEventListener('click', async function () {
-    var v = Math.min(2, int($('n-vol').value, 0)), p = int($('n-part').value, 0), pno = int($('n-pno').value, 0);
+    var v = Math.min(9, int($('n-vol').value, 0)), p = int($('n-part').value, 0), pno = int($('n-pno').value, 0);
     if (!v || !p || !pno) { $('n-err').textContent = '권, 강, 쪽 번호를 입력해 주세요.'; return; }
     if (!NM.edit) lsSet('jg-lastpart', p);
     var names = Array.prototype.map.call(document.querySelectorAll('#n-list .nin'), function (el) { return el.value.trim(); });
@@ -2326,7 +2374,7 @@ dialog::backdrop { background: transparent; }
       closeNames();
       vol = v; lsSet('jg-vol', vol); setSel(p); pendingJump = true;
       await MN.putMany(items);
-      toast(v + '권 ' + p + '강 ' + pno + '쪽을 저장했습니다 (' + cnt + '단어)');
+      toast(vname(v) + ' ' + p + '강 ' + pno + '쪽을 저장했습니다 (' + cnt + '단어)');
     } catch (e) {
       btn.disabled = false; btn.textContent = '저장';
       $('n-err').textContent = '사진을 올리지 못했습니다. 인터넷 연결을 확인하고 다시 저장해 주세요.';
