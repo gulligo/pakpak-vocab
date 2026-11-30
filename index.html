@@ -286,6 +286,15 @@ dialog::backdrop { background: transparent; }
 
 .abcb { flex: none; border: 1px solid var(--accent); background: var(--accent-bg); color: var(--accent); border-radius: 18px; padding: 8px 12px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .abh { position: sticky; top: 0; background: var(--surface); font-size: 15px; font-weight: 700; color: var(--accent); padding: 10px 2px 4px; border-bottom: 1px solid var(--border); }
+.absearch { padding: 0 12px 8px; }
+.absearch input { width: 100%; height: 44px; border: 1px solid var(--border); border-radius: 22px; background: var(--field); color: var(--text); font: inherit; font-size: 16px; padding: 0 18px; outline: none; }
+.abwrap { flex: 1; min-height: 0; position: relative; display: flex; }
+#ab-list { position: relative; padding-right: 34px; }
+.abidx { position: absolute; right: 2px; top: 4px; bottom: 8px; width: 28px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; touch-action: none; user-select: none; -webkit-user-select: none; z-index: 2; }
+.abidx span { font-size: 11px; font-weight: 700; color: var(--accent); line-height: 1; }
+.abidx span.off { color: var(--border); }
+.abbub { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: 72px; height: 72px; border-radius: 16px; background: rgba(26,115,232,.9); color: #fff; font-size: 40px; font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 3; pointer-events: none; }
+.abbub[hidden] { display: none; }
 .abr { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 12px 6px; border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .abr .w { font-size: 18px; font-weight: 600; word-break: break-word; }
 .abr .l { flex: none; font-size: 12px; color: var(--muted); text-align: right; line-height: 1.4; }
@@ -496,7 +505,12 @@ dialog::backdrop { background: transparent; }
     <button class="btn" id="ab-hard" type="button">⭐만</button>
     <button class="btn pri" id="ab-test" type="button">테스트</button>
   </div>
-  <div class="mf" id="ab-list"></div>
+  <div class="absearch"><input id="ab-q" type="search" placeholder="단어 또는 뜻으로 찾기" autocomplete="off" autocapitalize="none"></div>
+  <div class="abwrap">
+    <div class="mf" id="ab-list"></div>
+    <div class="abidx" id="ab-idx"></div>
+    <div class="abbub" id="ab-bub" hidden></div>
+  </div>
 </dialog>
 
 <!-- 테스트 -->
@@ -1510,21 +1524,48 @@ dialog::backdrop { background: transparent; }
   function renderAbc() {
     var list = abcWords(), h = '', cur = '', none = words().length - list.length;
     if (abHard) list = list.filter(function (x) { return HARD[x.id]; });
+    var q = $('ab-q').value.trim().toLowerCase();
+    if (q) list = list.filter(function (x) { return (x.title.trim() + '\n' + (x.mean || '')).toLowerCase().indexOf(q) >= 0; });
     $('ab-hard').classList.toggle('on', abHard);
     list.forEach(function (x) {
       var c = x.title.trim().charAt(0).toUpperCase();
       if (!/[A-Z]/.test(c)) c = '#';
-      if (c !== cur) { cur = c; h += '<div class="abh">' + c + '</div>'; }
+      if (c !== cur) { cur = c; h += '<div class="abh" data-c="' + c + '">' + c + '</div>'; }
       var n = SEEN[x.id];
       h += '<button class="abr' + (n ? ' seen' : '') + '" data-id="' + esc(x.id) + '" type="button"><span class="w">' + esc(x.title.trim()) + (HARD[x.id] ? '<span class="hs">★</span>' : '') +
            '</span><span class="l">' + label(x) + (n ? '<br><b>찾아봄 ' + n + '번</b>' : '') + '</span></button>';
     });
-    if (!list.length) h = '<div class="empty">' + (abHard ? '⭐ 어려운 단어로 표시한 단어가 없습니다.\n카드에서 ☆ 어려움을 누르면 여기에 모입니다.' : '아직 이름을 적은 단어가 없습니다.') + '</div>';
+    if (!list.length && q) h = '<div class="empty">찾는 단어가 없습니다.</div>';
+    else if (!list.length) h = '<div class="empty">' + (abHard ? '⭐ 어려운 단어로 표시한 단어가 없습니다.\n카드에서 ☆ 어려움을 누르면 여기에 모입니다.' : '아직 이름을 적은 단어가 없습니다.') + '</div>';
     if (none > 0) h += '<div class="note" style="padding:14px 4px">이름을 아직 적지 않은 칸 ' + none + '개는 모음에 나오지 않습니다.</div>';
     $('ab-title').textContent = '단어 모음 · ' + list.length + '개';
     $('ab-list').innerHTML = h;
+    var has = {};
+    $('ab-list').querySelectorAll('.abh').forEach(function (e) { has[e.dataset.c] = true; });
+    $('ab-idx').innerHTML = ABC.map(function (c) { return '<span class="' + (has[c] ? '' : 'off') + '">' + c + '</span>'; }).join('');
   }
-  $('abcbtn').addEventListener('click', function () { renderAbc(); $('abdlg').showModal(); $('ab-list').scrollTop = 0; });
+  // 오른쪽 A~Z 줄: 누르거나 밀면 그 알파벳으로 이동 (없는 글자면 다음 글자로)
+  var ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('');
+  (function () {
+    var bar = $('ab-idx'), bub = $('ab-bub'), on = false, bt = 0;
+    function jump(e) {
+      var r = bar.getBoundingClientRect(), k = Math.floor((e.clientY - r.top) / r.height * ABC.length);
+      k = Math.max(0, Math.min(ABC.length - 1, k));
+      var hs = $('ab-list').querySelectorAll('.abh'), el = null;
+      for (var j = k; j < ABC.length && !el; j++) hs.forEach(function (h) { if (!el && h.dataset.c === ABC[j]) el = h; });
+      if (!el && hs.length) el = hs[hs.length - 1];
+      bub.textContent = ABC[k]; bub.hidden = false;
+      clearTimeout(bt); bt = setTimeout(function () { bub.hidden = true; }, 600);
+      if (el) { var nx = el.nextElementSibling; $('ab-list').scrollTop = nx ? nx.offsetTop - el.offsetHeight : el.offsetTop; }
+    }
+    bar.addEventListener('pointerdown', function (e) { on = true; bar.setPointerCapture(e.pointerId); e.preventDefault(); jump(e); });
+    bar.addEventListener('pointermove', function (e) { if (on) jump(e); });
+    function end() { on = false; }
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+  })();
+  $('ab-q').addEventListener('input', function () { renderAbc(); $('ab-list').scrollTop = 0; });
+  $('abcbtn').addEventListener('click', function () { $('ab-q').value = ''; renderAbc(); $('abdlg').showModal(); $('ab-list').scrollTop = 0; });
   $('ab-back').addEventListener('click', function () { $('abdlg').close(); renderMn(); });
   $('ab-hard').addEventListener('click', function () { abHard = !abHard; renderAbc(); $('ab-list').scrollTop = 0; });
   $('ab-test').addEventListener('click', function () { openTest(abHard); });
