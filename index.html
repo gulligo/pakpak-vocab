@@ -631,6 +631,7 @@ dialog::backdrop { background: transparent; }
     <div class="seg" id="sp-n">
       <button type="button" data-n="6">6단어 (2×3)</button>
       <button type="button" data-n="4">4단어 (2×2)</button>
+      <button type="button" data-n="40">2×2 얇은선</button>
       <button type="button" data-n="0">직접</button>
     </div>
     <div class="spfree" id="sp-free" hidden>
@@ -2148,7 +2149,7 @@ dialog::backdrop { background: transparent; }
     ctx.fillRect(0, 0, CW, T); ctx.fillRect(0, B, CW, CH - B);
     ctx.fillRect(0, T, L, B - T); ctx.fillRect(R, T, CW - R, B - T);
     // 빨간 선은 두껍게 — 선이 덮은 부분은 잘라서 버림 (책에 인쇄된 구분선이 단어 사진에 안 나오게)
-    var GV = 9, GH = 14; SP.gx = GV / CW; SP.gy = GH / CH;
+    var GV = SP.n === 40 ? 2 : 9, GH = SP.n === 40 ? 2 : 14; SP.gx = GV / CW; SP.gy = GH / CH;
     ctx.strokeStyle = 'rgba(229,57,53,.55)';
     var x = SP.x * CW;
     ctx.lineWidth = GV;
