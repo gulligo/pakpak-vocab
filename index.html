@@ -527,6 +527,8 @@ dialog::backdrop { background: transparent; }
   </div>
   <div class="tset">
     <label>강 <select id="t-part"></select></label>
+    <span class="sp" style="flex:1"></span>
+    <button class="btn pri" id="t-card" type="button">클카</button>
   </div>
   <div class="tbar">
     <div class="tg1"><button type="button" id="t-show">전체 보임</button><button type="button" id="t-hw">단어 가림</button></div>
@@ -1251,6 +1253,13 @@ dialog::backdrop { background: transparent; }
     V = { type: 'card', mode: 'study', label: vname(vol) + ' ' + part + '강 ' + (m === 'due' ? '복습' : '클카'), ids: ids, i: 0, again: {}, total: ids.length };
     $('vdlg').showModal(); renderViewer();
   }
+  // 앞뒤 카드 소리를 미리 받아 둠 — 넘기는 순간 바로 읽게 (이전 1장, 다음 5장)
+  function warmNear() {
+    for (var k = -1; k <= 5; k++) {
+      var id = V.ids[V.i + k], w = id && MN.get(id);
+      if (w && w.title) warm(w.title);
+    }
+  }
   function mnHtml(s) { return esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>'); }
   try { if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = function () { speechSynthesis.getVoices(); }; } } catch (e) {}
   function pickVoice() {
@@ -1416,6 +1425,7 @@ dialog::backdrop { background: transparent; }
     if (V.i >= V.ids.length) V.i = V.ids.length - 1;
     var x = MN.get(V.ids[V.i]);
     $('v-prev').hidden = $('v-next').hidden = $('v-edit').hidden = false;
+    if (V.type === 'card') warmNear();
     var anim = dir ? ' out-' + dir : '';
     if (V.type === 'page') {
       $('v-title').textContent = label(x) + ' · ' + (V.i + 1) + ' / ' + V.ids.length + '쪽';
@@ -1671,6 +1681,14 @@ dialog::backdrop { background: transparent; }
     T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync();
   });
   $('t-hard').addEventListener('click', function () { T.hard = !T.hard; T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync(); });
+  // 모음 클카 — 테스트에 나온 단어(강·문제 수·⭐만·섞기 그대로)를 클카로 한 장씩
+  $('t-card').addEventListener('click', function () {
+    var ids = testIds();
+    if (!ids.length) { toast('클카로 볼 단어가 없습니다'); return; }
+    if (SQ.on) seqStop();
+    V = { type: 'card', mode: 'study', label: '모음 클카', ids: ids.slice(), i: 0, again: {}, total: ids.length };
+    $('vdlg').showModal(); renderViewer();
+  });
   $('t-play').addEventListener('click', function () {
     if (SQ.on) seqStop(); else seqStart(testIds(), 'test');
     buildTest();
