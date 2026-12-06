@@ -525,6 +525,9 @@ dialog::backdrop { background: transparent; }
     <button class="btn" id="t-hard" type="button">⭐만</button>
     <button class="btn pri" id="t-play" type="button">▶ 발음</button>
   </div>
+  <div class="tset">
+    <label>강 <select id="t-part"></select></label>
+  </div>
   <div class="tbar">
     <div class="tg1"><button type="button" id="t-show">전체 보임</button><button type="button" id="t-hw">단어 가림</button></div>
     <div class="tg2"><button type="button" id="t-hm">뜻 가림</button><button type="button" id="t-mix">섞기</button></div>
@@ -1457,6 +1460,8 @@ dialog::backdrop { background: transparent; }
         '<button class="r2" data-r="2">알았음<small>' + d[2] + '일 뒤</small></button></div>' +
         '</div>';
       warm(x.title);
+      // 카드 보기에서 넘기면(위·아래) 단어를 자동으로 읽어 줌 — 처음 열 때는 안 읽음
+      if (V.mode === 'browse' && dir && x.title && V.spoken !== x.id + ':' + V.i) { V.spoken = x.id + ':' + V.i; say(x.title); }
       if ($('v-say')) $('v-say').onclick = function () {
         if (x.title) say(x.title);
         else { toast('단어 이름이 없어서 읽을 수 없습니다. 이름을 적어 주세요'); openWordEdit(x.id); }
@@ -1573,7 +1578,18 @@ dialog::backdrop { background: transparent; }
 
   /* ================= 테스트 ================= */
   var T = null;
-  function poolIds(hard) { return abcWords().filter(function (x) { return !hard || HARD[x.id]; }).map(function (x) { return x.id; }); }
+  function partKey(x) { return volOf(x) + '-' + (x.part || 0); }
+  function poolIds(hard) { return abcWords().filter(function (x) { return (!hard || HARD[x.id]) && (!T || !T.part || partKey(x) === T.part); }).map(function (x) { return x.id; }); }
+  function fillParts() {
+    var seen = {}, list = [];
+    abcWords().forEach(function (x) { var k = partKey(x); if (!seen[k]) { seen[k] = 1; list.push(x); } });
+    list.sort(function (a, b) { return vcmp(a, b) || ((a.part || 0) - (b.part || 0)); });
+    var h = '<option value="">전체</option>';
+    list.forEach(function (x) { h += '<option value="' + esc(partKey(x)) + '">' + esc(vname(volOf(x)) + ' ' + (x.part || 0) + '강') + '</option>'; });
+    $('t-part').innerHTML = h;
+    if (!seen[T.part]) T.part = '';
+    $('t-part').value = T.part;
+  }
   function sampleIds() {
     var pool = poolIds(T.hard), n = T.count;
     if (!n || n >= pool.length) { T.order = pool; return; }
@@ -1582,8 +1598,9 @@ dialog::backdrop { background: transparent; }
     T.order = a.slice(0, n);
   }
   function openTest(hardOnly) {
-    T = { hard: !!hardOnly, count: lsGet('jg-tcount', 20), hideW: false, hideM: false, revW: {}, revM: {}, res: {}, order: null };
+    T = { hard: !!hardOnly, count: lsGet('jg-tcount', 20), part: String(lsGet('jg-tpart', '') || ''), hideW: false, hideM: false, revW: {}, revM: {}, res: {}, order: null };
     $('t-count').value = String(T.count);
+    fillParts();
     sampleIds();
     buildTest();
     $('tdlg').showModal();
@@ -1647,6 +1664,10 @@ dialog::backdrop { background: transparent; }
   });
   $('t-count').addEventListener('change', function () {
     T.count = Number($('t-count').value) || 0; lsSet('jg-tcount', T.count);
+    T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync();
+  });
+  $('t-part').addEventListener('change', function () {
+    T.part = $('t-part').value; lsSet('jg-tpart', T.part);
     T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync();
   });
   $('t-hard').addEventListener('click', function () { T.hard = !T.hard; T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync(); });
