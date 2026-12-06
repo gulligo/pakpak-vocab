@@ -337,6 +337,10 @@ dialog::backdrop { background: transparent; }
 .vex { margin: 10px 0 8px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 8px; line-height: 1.6; cursor: pointer; }
 .vex .e { font-size: 16px; } .vex .e b { color: var(--accent); }
 .vex .k { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.exsp { display: inline-flex; align-items: center; gap: 6px; }
+.exsp button { width: 40px; height: 36px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 20px; line-height: 1; }
+.exsp span { min-width: 64px; text-align: center; font-size: 14px; color: var(--muted); }
+.vex .exsp { margin-top: 8px; }
 .qsen { font-size: 20px; line-height: 1.7; padding: 22px 18px 18px; word-break: break-word; }
 .qsen .bl { display: inline-block; min-width: 80px; border-bottom: 2px solid var(--accent); text-align: center; color: var(--accent); font-weight: 700; }
 .qch { display: grid; gap: 10px; padding: 0 16px; }
@@ -1380,6 +1384,7 @@ dialog::backdrop { background: transparent; }
   function say(text) {
     var t = String(text || '').trim();
     if (!t) return;
+    TTSR = 1;
     sayMark(true);
     playAudio(t, audioFor(t));
     var w = wkey(t);
@@ -1392,7 +1397,7 @@ dialog::backdrop { background: transparent; }
       ss.cancel();
       ss.resume();
       var u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-US'; u.rate = 0.9; u.volume = 1;
+      u.lang = 'en-US'; u.rate = 0.9 * TTSR; u.volume = 1;
       var v = retry ? null : pickVoice();
       if (v) u.voice = v;
       u.onstart = function () { started = true; };
@@ -1521,7 +1526,7 @@ dialog::backdrop { background: transparent; }
         '<button class="r2" data-r="2">알았음<small>' + d[2] + '일 뒤</small></button></div>' +
         '</div>';
       warm(x.title);
-      if ($('v-ex')) $('v-ex').onclick = function () { say(exPlain(x)); };
+      if ($('v-ex')) { $('v-ex').onclick = function () { sayEx(exPlain(x)); }; bindSpd($('v-ex'), exPlain(x)); }
       // 카드 보기에서 넘기면(위·아래) 단어를 자동으로 읽어 줌 — 처음 열 때는 안 읽음
       if (V.mode === 'browse' && dir && x.title && V.spoken !== x.id + ':' + V.i) { V.spoken = x.id + ':' + V.i; say(x.title); }
       if ($('v-say')) $('v-say').onclick = function () {
@@ -1968,11 +1973,34 @@ dialog::backdrop { background: transparent; }
     if (!mm) return null;
     return { pre: s.slice(0, mm.index), ans: mm[0], post: s.slice(mm.index + mm[0].length) };
   }
+  // 예문 읽기 속도 — 0이 보통, −는 느리게, +는 빠르게 (단어 읽기는 그대로)
+  var TTSR = 1, EXS = +lsGet('jg-exspd', 0) || 0, EXR = { '-3': 0.6, '-2': 0.7, '-1': 0.85, '0': 1, '1': 1.15, '2': 1.3 };
+  function exRate() { return EXR[String(EXS)] || 1; }
+  function sayEx(text) {
+    var t = String(text || '').trim(); if (!t) return;
+    sayMark(true);
+    var r = exRate(), a = audioFor(t);
+    TTSR = r; a.defaultPlaybackRate = r; a.playbackRate = r;
+    playAudio(t, a);
+  }
+  function spdLabel() { return '속도 ' + (EXS > 0 ? '+' + EXS : EXS); }
+  function spdHtml() { return '<span class="exsp"><button type="button" data-d="-1" aria-label="느리게">−</button><span class="exspl">' + spdLabel() + '</span><button type="button" data-d="1" aria-label="빠르게">+</button></span>'; }
+  // +/− 누르면 속도를 바꾸고 바뀐 속도로 바로 다시 읽어 줌
+  function bindSpd(root, text) {
+    root.querySelectorAll('.exsp button').forEach(function (b) {
+      b.onclick = function (e) {
+        e.stopPropagation();
+        EXS = Math.max(-3, Math.min(2, EXS + (+b.dataset.d))); lsSet('jg-exspd', EXS);
+        document.querySelectorAll('.exspl').forEach(function (l) { l.textContent = spdLabel(); });
+        sayEx(text);
+      };
+    });
+  }
   function exHtml(x) {
     if (!x.ex) return '';
     var q = exParts(x);
     var e = q ? esc(q.pre) + '<b>' + esc(q.ans) + '</b>' + esc(q.post) : esc(exPlain(x));
-    return '<div class="vex" id="v-ex"><div class="e">🔊 ' + e + '</div>' + (x.exk ? '<div class="k">' + esc(x.exk) + '</div>' : '') + '</div>';
+    return '<div class="vex" id="v-ex"><div class="e">🔊 ' + e + '</div>' + (x.exk ? '<div class="k">' + esc(x.exk) + '</div>' : '') + spdHtml() + '</div>';
   }
 
   // 예문 한 번에 넣기
@@ -2047,6 +2075,7 @@ dialog::backdrop { background: transparent; }
     h += '</div>';
     if (done) {
       h += '<div class="qkr">' + (x.exk ? esc(x.exk) : '') + '<div class="wm"><b>' + esc(x.title) + '</b> ' + esc(x.mean || '') + '</div></div>' +
+        '<div style="text-align:center;padding-top:10px">' + spdHtml() + '</div>' +
         '<div class="qnext"><button class="btn" id="q-say" type="button">🔊 다시 듣기</button><button class="btn pri" id="q-next" type="button">다음</button></div>';
     }
     b.innerHTML = h;
@@ -2056,11 +2085,12 @@ dialog::backdrop { background: transparent; }
         Q.picked = +el.dataset.k;
         if (Q.ch.list[Q.picked] === x.title.trim()) Q.ok++; else Q.ng.push(x.id);
         quizRender();
-        say(exPlain(x));
+        sayEx(exPlain(x));
       };
     });
     if (done) {
-      $('q-say').onclick = function () { say(exPlain(x)); };
+      $('q-say').onclick = function () { sayEx(exPlain(x)); };
+      bindSpd(b, exPlain(x));
       $('q-next').onclick = function () { Q.i++; Q.picked = null; quizRender(); $('q-body').scrollTop = 0; };
       var nx = Q.ids[Q.i + 1] && MN.get(Q.ids[Q.i + 1]); if (nx) warm(exPlain(nx));
     } else warm(exPlain(x));
