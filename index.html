@@ -334,6 +334,21 @@ dialog::backdrop { background: transparent; }
 .tset select { height: 32px; box-shadow: none; border: 1px solid var(--border); font-size: 13px; padding: 0 6px; max-width: none; }
 .tile.reading { outline: 4px solid #fbbc04; outline-offset: 2px; }
 .tile.flash { outline: 3px solid var(--warn); outline-offset: 2px; }
+.vex { margin: 10px 0 8px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--accent-bg); border-radius: 8px; line-height: 1.6; cursor: pointer; }
+.vex .e { font-size: 16px; } .vex .e b { color: var(--accent); }
+.vex .k { font-size: 14px; color: var(--muted); margin-top: 4px; }
+.qsen { font-size: 20px; line-height: 1.7; padding: 22px 18px 18px; word-break: break-word; }
+.qsen .bl { display: inline-block; min-width: 80px; border-bottom: 2px solid var(--accent); text-align: center; color: var(--accent); font-weight: 700; }
+.qch { display: grid; gap: 10px; padding: 0 16px; }
+.qch button { font: inherit; font-size: 18px; padding: 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.qch button.ok { background: var(--r2); color: var(--ok); border-color: var(--ok); font-weight: 700; }
+.qch button.ng { background: var(--r0); color: var(--danger); border-color: var(--danger); }
+.qkr { padding: 16px 18px 4px; font-size: 16px; line-height: 1.6; }
+.qkr .wm { color: var(--muted); font-size: 14px; margin-top: 8px; }
+.qnext { display: flex; gap: 10px; padding: 16px; }
+.qnext .btn { flex: 1; height: 48px; font-size: 16px; }
+.xhelp { font-size: 13px; color: var(--muted); line-height: 1.6; white-space: pre-line; margin: 4px 0 10px; }
+.xres { font-size: 14px; line-height: 1.6; white-space: pre-line; margin-top: 12px; }
 .tscore { font-size: 13px; color: var(--muted); padding: 6px 14px; border-bottom: 1px solid var(--border); }
 .tscore:empty { display: none; }
 .tgrade { grid-column: 2 / 5; display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); padding: 2px 0 4px; }
@@ -502,6 +517,7 @@ dialog::backdrop { background: transparent; }
     <button class="icon" id="ab-back" type="button" aria-label="닫기">&#8592;</button>
     <span class="tt" id="ab-title">단어 모음</span>
     <span class="sp"></span>
+    <button class="btn" id="ab-ex" type="button">예문</button>
     <button class="btn" id="ab-hard" type="button">⭐만</button>
     <button class="btn pri" id="ab-test" type="button">테스트</button>
   </div>
@@ -529,6 +545,7 @@ dialog::backdrop { background: transparent; }
     <label>강 <select id="t-part"></select></label>
     <button class="btn" id="t-due" type="button">복습만</button>
     <span class="sp" style="flex:1"></span>
+    <button class="btn pri" id="t-blank" type="button">빈칸</button>
     <button class="btn pri" id="t-card" type="button">클카</button>
   </div>
   <div class="tbar">
@@ -600,7 +617,39 @@ dialog::backdrop { background: transparent; }
     <input id="f-wmean" autocomplete="off">
     <label>발음기호 (선택)</label>
     <input id="f-pron" autocomplete="off" autocapitalize="none">
+    <label>예문 (영어) — 단어를 *별표*로 감싸면 그 부분이 빈칸이 됩니다</label>
+    <textarea id="f-ex" rows="2" autocapitalize="sentences" style="min-height:64px"></textarea>
+    <label>예문 해석</label>
+    <textarea id="f-exk" rows="2" style="min-height:64px"></textarea>
   </div>
+</dialog>
+
+<!-- 예문 한 번에 넣기 -->
+<dialog id="xdlg">
+  <div class="bar">
+    <button class="icon" id="x-back" type="button" aria-label="닫기">&#8592;</button>
+    <span class="tt">예문 넣기</span>
+    <span class="sp"></span>
+    <button class="btn pri" id="x-go" type="button">넣기</button>
+  </div>
+  <div class="mf">
+    <div class="xhelp">한 줄에 하나씩: 단어 | 영어 예문 | 해석
+예) 3. examine | Doctors *examine* patients carefully. | 의사들은 환자를 꼼꼼히 검진한다.
+같은 영어 단어가 있는 칸에 모두 들어갑니다. 이미 있던 예문은 바뀝니다.</div>
+    <textarea id="x-text" style="min-height:45vh" placeholder="여기에 붙여넣기"></textarea>
+    <div class="xres" id="x-res"></div>
+  </div>
+</dialog>
+
+<!-- 빈칸 퀴즈 -->
+<dialog id="qdlg">
+  <div class="bar">
+    <button class="icon" id="q-back" type="button" aria-label="닫기">&#8592;</button>
+    <span class="tt" id="q-title">빈칸</span>
+    <span class="sp"></span>
+    <span class="c-mut" id="q-score" style="font-size:14px;padding-right:8px"></span>
+  </div>
+  <div class="mf" id="q-body" style="padding:0"></div>
 </dialog>
 
 <!-- 사진 펴기 -->
@@ -1466,11 +1515,13 @@ dialog::backdrop { background: transparent; }
         (x.mean ? '<div class="vmean">' + esc(x.mean) + '</div>' : '') +
         (x.mn ? '<div class="vmn">' + mnHtml(x.mn) + '</div>' : '') +
         (x.cf ? '<div class="vcf">헷갈리는 단어: ' + esc(x.cf) + '</div>' : '') +
+        exHtml(x) +
         '<div class="rate"><button class="r0" data-r="0">몰랐음<small>' + (d[0] === 1 ? '내일' : d[0] + '일 뒤') + '</small></button>' +
         '<button class="r1" data-r="1">헷갈림<small>' + d[1] + '일 뒤</small></button>' +
         '<button class="r2" data-r="2">알았음<small>' + d[2] + '일 뒤</small></button></div>' +
         '</div>';
       warm(x.title);
+      if ($('v-ex')) $('v-ex').onclick = function () { say(exPlain(x)); };
       // 카드 보기에서 넘기면(위·아래) 단어를 자동으로 읽어 줌 — 처음 열 때는 안 읽음
       if (V.mode === 'browse' && dir && x.title && V.spoken !== x.id + ':' + V.i) { V.spoken = x.id + ':' + V.i; say(x.title); }
       if ($('v-say')) $('v-say').onclick = function () {
@@ -1903,6 +1954,120 @@ dialog::backdrop { background: transparent; }
     }, { passive: true });
   })();
 
+  /* ================= 예문 · 빈칸 퀴즈 ================= */
+  function reEsc(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function exPlain(x) { return String(x.ex || '').replace(/\*/g, ''); }
+  // 예문에서 빈칸이 될 부분 찾기 — *별표* 우선, 없으면 단어(변형 포함)를 찾음
+  function exParts(x) {
+    var s = String(x.ex || ''); if (!s) return null;
+    var m = s.match(/\*([^*]+)\*/);
+    if (m) return { pre: s.slice(0, m.index).replace(/\*/g, ''), ans: m[1], post: s.slice(m.index + m[0].length).replace(/\*/g, '') };
+    var w = String(x.title || '').trim(); if (!w) return null;
+    var mm = s.match(new RegExp('\\b' + reEsc(w) + '\\b', 'i'));
+    if (!mm) { var st = w.replace(/(e|y)$/i, ''); if (st.length >= 3) mm = s.match(new RegExp('\\b' + reEsc(st) + '[a-z]*', 'i')); }
+    if (!mm) return null;
+    return { pre: s.slice(0, mm.index), ans: mm[0], post: s.slice(mm.index + mm[0].length) };
+  }
+  function exHtml(x) {
+    if (!x.ex) return '';
+    var q = exParts(x);
+    var e = q ? esc(q.pre) + '<b>' + esc(q.ans) + '</b>' + esc(q.post) : esc(exPlain(x));
+    return '<div class="vex" id="v-ex"><div class="e">🔊 ' + e + '</div>' + (x.exk ? '<div class="k">' + esc(x.exk) + '</div>' : '') + '</div>';
+  }
+
+  // 예문 한 번에 넣기
+  $('ab-ex').addEventListener('click', function () { $('x-res').textContent = ''; $('xdlg').showModal(); });
+  $('x-back').addEventListener('click', function () { $('xdlg').close(); });
+  $('xdlg').addEventListener('cancel', function (e) { e.preventDefault(); $('xdlg').close(); });
+  $('x-go').addEventListener('click', async function () {
+    var all = abcWords(), by = {}, out = [], miss = [], bad = 0, n = 0;
+    all.forEach(function (x) { var k = x.title.trim().toLowerCase(); (by[k] = by[k] || []).push(x); });
+    $('x-text').value.split(/\r?\n/).forEach(function (l) {
+      l = l.trim(); if (!l) return;
+      if (l.indexOf('|') < 0) { bad++; return; }
+      var p = l.replace(/^\d+\s*[.)]\s*/, '').split('|').map(function (t) { return t.trim(); });
+      var w = p[0].replace(/\*/g, '').trim().toLowerCase();
+      if (!w || !p[1]) { bad++; return; }
+      var hit = by[w];
+      if (!hit) { miss.push(p[0]); return; }
+      n++;
+      hit.forEach(function (x) {
+        var y = out.filter(function (o) { return o.id === x.id; })[0] || Object.assign({}, x);
+        y.ex = p[1]; y.exk = p[2] || '';
+        if (out.indexOf(y) < 0) out.push(y);
+      });
+    });
+    if (out.length) await MN.putMany(out);
+    $('x-res').textContent = '넣은 단어: ' + n + '개' + (out.length > n ? ' (같은 단어가 다른 강에도 있어 ' + out.length + '칸)' : '') +
+      (miss.length ? '\n앱에 없는 단어: ' + miss.join(', ') : '') + (bad ? '\n형식이 맞지 않는 줄: ' + bad + '줄' : '');
+    if (n) toast('예문 ' + n + '개를 넣었습니다');
+  });
+
+  // 빈칸 퀴즈 — 테스트에 나온 단어(강·문제 수·⭐만·복습만·섞기 그대로) 중 예문이 있는 것
+  var Q = null;
+  $('t-blank').addEventListener('click', function () {
+    var ids = testIds().filter(function (id) { var x = MN.get(id); return x && exParts(x); });
+    if (!ids.length) { toast('예문이 있는 단어가 없습니다. 모음의 "예문"에서 넣어 주세요'); return; }
+    if (SQ.on) seqStop();
+    startQuiz(ids);
+    $('qdlg').showModal();
+  });
+  function startQuiz(ids) { Q = { ids: ids.slice(), i: 0, ok: 0, ng: [], picked: null }; quizRender(); }
+  function quizRender() {
+    var b = $('q-body');
+    $('q-score').textContent = '맞음 ' + Q.ok + ' · 틀림 ' + Q.ng.length;
+    if (Q.i >= Q.ids.length) {
+      $('q-title').textContent = '빈칸 끝';
+      b.innerHTML = '<div class="empty">끝!\n' + Q.ids.length + '문제 중 ' + Q.ok + '개 맞음</div>' +
+        '<div class="qnext">' + (Q.ng.length ? '<button class="btn pri" id="q-again" type="button">틀린 것만 다시 (' + Q.ng.length + ')</button>' : '') +
+        '<button class="btn" id="q-close" type="button">돌아가기</button></div>';
+      if ($('q-again')) $('q-again').onclick = function () { startQuiz(Q.ng); };
+      $('q-close').onclick = function () { $('qdlg').close(); };
+      return;
+    }
+    var x = MN.get(Q.ids[Q.i]), q = exParts(x);
+    $('q-title').textContent = '빈칸 ' + (Q.i + 1) + ' / ' + Q.ids.length;
+    if (!Q.ch || Q.ch.id !== x.id) {
+      // 보기 4개 — 정답 + 다른 단어 3개 (같은 단어 이름은 빼고)
+      var others = abcWords().filter(function (o) { return o.title.trim().toLowerCase() !== x.title.trim().toLowerCase(); }), pick = [], seen = {};
+      while (pick.length < 3 && others.length) {
+        var o = others.splice(Math.floor(Math.random() * others.length), 1)[0], k = o.title.trim().toLowerCase();
+        if (!seen[k]) { seen[k] = 1; pick.push(o.title.trim()); }
+      }
+      pick.splice(Math.floor(Math.random() * (pick.length + 1)), 0, x.title.trim());
+      Q.ch = { id: x.id, list: pick };
+    }
+    var done = Q.picked !== null, h = '<div class="qsen">' + esc(q.pre) +
+      (done ? '<b style="color:var(--accent)">' + esc(q.ans) + '</b>' : '<span class="bl">?</span>') + esc(q.post) + '</div><div class="qch">';
+    Q.ch.list.forEach(function (t, k) {
+      var cls = '';
+      if (done) { if (t === x.title.trim()) cls = 'ok'; else if (k === Q.picked) cls = 'ng'; }
+      h += '<button type="button" data-k="' + k + '" class="' + cls + '"' + (done ? ' disabled' : '') + '>' + esc(t) + '</button>';
+    });
+    h += '</div>';
+    if (done) {
+      h += '<div class="qkr">' + (x.exk ? esc(x.exk) : '') + '<div class="wm"><b>' + esc(x.title) + '</b> ' + esc(x.mean || '') + '</div></div>' +
+        '<div class="qnext"><button class="btn" id="q-say" type="button">🔊 다시 듣기</button><button class="btn pri" id="q-next" type="button">다음</button></div>';
+    }
+    b.innerHTML = h;
+    b.querySelectorAll('.qch button').forEach(function (el) {
+      el.onclick = function () {
+        if (Q.picked !== null) return;
+        Q.picked = +el.dataset.k;
+        if (Q.ch.list[Q.picked] === x.title.trim()) Q.ok++; else Q.ng.push(x.id);
+        quizRender();
+        say(exPlain(x));
+      };
+    });
+    if (done) {
+      $('q-say').onclick = function () { say(exPlain(x)); };
+      $('q-next').onclick = function () { Q.i++; Q.picked = null; quizRender(); $('q-body').scrollTop = 0; };
+      var nx = Q.ids[Q.i + 1] && MN.get(Q.ids[Q.i + 1]); if (nx) warm(exPlain(nx));
+    } else warm(exPlain(x));
+  }
+  $('q-back').addEventListener('click', function () { $('qdlg').close(); });
+  $('qdlg').addEventListener('cancel', function (e) { e.preventDefault(); $('qdlg').close(); });
+
   /* ================= 단어 고치기 ================= */
   var EW = null;
   function openWordEdit(id) {
@@ -1911,6 +2076,8 @@ dialog::backdrop { background: transparent; }
     $('f-word').value = w.title || '';
     $('f-pron').value = w.pron || '';
     $('f-wmean').value = w.mean || '';
+    $('f-ex').value = w.ex || '';
+    $('f-exk').value = w.exk || '';
     $('e-err').textContent = '';
     $('e-del').textContent = '삭제';
     var img = $('e-img');
@@ -1924,7 +2091,7 @@ dialog::backdrop { background: transparent; }
     var title = $('f-word').value.trim();
     if (!title) { $('e-err').textContent = '단어를 입력해 주세요.'; return; }
     $('edlg').close();
-    await MN.put(Object.assign({}, w, { title: title, pron: $('f-pron').value.trim(), mean: $('f-wmean').value.trim() }));
+    await MN.put(Object.assign({}, w, { title: title, pron: $('f-pron').value.trim(), mean: $('f-wmean').value.trim(), ex: $('f-ex').value.trim(), exk: $('f-exk').value.trim() }));
     afterEdit(w.id);
   });
   $('e-del').addEventListener('click', async function () {
