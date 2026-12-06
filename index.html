@@ -527,6 +527,7 @@ dialog::backdrop { background: transparent; }
   </div>
   <div class="tset">
     <label>강 <select id="t-part"></select></label>
+    <button class="btn" id="t-due" type="button">복습만</button>
     <span class="sp" style="flex:1"></span>
     <button class="btn pri" id="t-card" type="button">클카</button>
   </div>
@@ -1589,7 +1590,7 @@ dialog::backdrop { background: transparent; }
   /* ================= 테스트 ================= */
   var T = null;
   function partKey(x) { return volOf(x) + '-' + (x.part || 0); }
-  function poolIds(hard) { return abcWords().filter(function (x) { return (!hard || HARD[x.id]) && (!T || !T.part || partKey(x) === T.part); }).map(function (x) { return x.id; }); }
+  function poolIds(hard) { return abcWords().filter(function (x) { var r = SRS[x.id]; return (!hard || HARD[x.id]) && (!T || !T.part || partKey(x) === T.part) && (!T || !T.due || (r && r.due <= today())); }).map(function (x) { return x.id; }); }
   function fillParts() {
     var seen = {}, list = [];
     abcWords().forEach(function (x) { var k = partKey(x); if (!seen[k]) { seen[k] = 1; list.push(x); } });
@@ -1621,6 +1622,7 @@ dialog::backdrop { background: transparent; }
     var ids = testIds(), h = '', ok = 0, ng = 0, pool = poolIds(T.hard).length;
     $('t-title').textContent = (T.hard ? '⭐ ' : '') + '문제 ' + ids.length + '/' + pool;
     $('t-hard').classList.toggle('on', T.hard);
+    $('t-due').classList.toggle('on', !!T.due);
     $('t-hw').textContent = T.hideW ? '단어 보임' : '단어 가림';
     $('t-hm').textContent = T.hideM ? '뜻 보임' : '뜻 가림';
     $('t-hw').classList.toggle('on', T.hideW);
@@ -1641,7 +1643,7 @@ dialog::backdrop { background: transparent; }
            (opened && !r ? '<div class="tgrade">맞았나요? <button type="button" data-g="1">⭕ 맞음</button><button type="button" data-g="2">❌ 틀림</button></div>' : '') +
            '</div>';
     });
-    if (!ids.length) h = '<div class="empty">' + (T.hard ? '⭐ 어려운 단어로 표시한 단어가 없습니다.' : '테스트할 단어가 없습니다.') + '</div>';
+    if (!ids.length) h = '<div class="empty">' + (T.due ? '오늘 복습할 단어가 없습니다.' : T.hard ? '⭐ 어려운 단어로 표시한 단어가 없습니다.' : '테스트할 단어가 없습니다.') + '</div>';
     $('t-score').textContent = (ok || ng) ? '⭕ 맞음 ' + ok + '   ❌ 틀림 ' + ng + '   (틀린 단어는 자동으로 ⭐)' : '';
     $('t-list').innerHTML = h;
   }
@@ -1680,6 +1682,8 @@ dialog::backdrop { background: transparent; }
     T.part = $('t-part').value; lsSet('jg-tpart', T.part);
     T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync();
   });
+  // 복습만 — 모든 강(또는 고른 강)에서 오늘 복습할 단어만
+  $('t-due').addEventListener('click', function () { T.due = !T.due; T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync(); });
   $('t-hard').addEventListener('click', function () { T.hard = !T.hard; T.res = {}; T.revW = {}; T.revM = {}; sampleIds(); buildTest(); $('t-list').scrollTop = 0; seqSync(); });
   // 모음 클카 — 테스트에 나온 단어(강·문제 수·⭐만·섞기 그대로)를 클카로 한 장씩
   $('t-card').addEventListener('click', function () {
