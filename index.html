@@ -1527,8 +1527,8 @@ dialog::backdrop { background: transparent; }
         '</div>';
       warm(x.title);
       if ($('v-ex')) { $('v-ex').onclick = function () { sayEx(exPlain(x)); }; bindSpd($('v-ex'), exPlain(x)); }
-      // 카드 보기에서 넘기면(위·아래) 단어를 자동으로 읽어 줌 — 처음 열 때는 안 읽음
-      if (V.mode === 'browse' && dir && x.title && V.spoken !== x.id + ':' + V.i) { V.spoken = x.id + ':' + V.i; say(x.title); }
+      // 카드 보기에서 처음 열 때와 넘길 때(위·아래) 단어를 자동으로 읽어 줌
+      if (V.mode === 'browse' && x.title && V.spoken !== x.id + ':' + V.i) { V.spoken = x.id + ':' + V.i; say(x.title); }
       if ($('v-say')) $('v-say').onclick = function () {
         if (x.title) say(x.title);
         else { toast('단어 이름이 없어서 읽을 수 없습니다. 이름을 적어 주세요'); openWordEdit(x.id); }
