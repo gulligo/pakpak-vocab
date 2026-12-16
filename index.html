@@ -196,6 +196,10 @@ dialog::backdrop { background: transparent; }
 .rate .r2 { background: var(--r2); color: var(--ok); }
 .vhint { text-align: center; color: var(--muted); font-size: 12px; margin-top: 14px; }
 .vdone { text-align: center; padding: 60px 10px; color: var(--muted); }
+.klist { padding: 0 14px 20px; }
+.krow { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--border); }
+.krow .w { font-size: 18px; font-weight: 600; } .krow .m { flex: 1; color: var(--muted); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kall { display: block; width: calc(100% - 28px); margin: 14px; height: 48px; font-size: 16px; }
 .vdone .big { font-size: 30px; color: var(--text); font-weight: 600; margin-bottom: 8px; }
 
 /* 연상단어 입력 */
@@ -513,6 +517,15 @@ dialog::backdrop { background: transparent; }
     <button class="icon sm" id="v-edit" type="button" aria-label="고치기">&#9998;</button>
   </div>
   <div id="vstage"></div>
+</dialog>
+
+<!-- 클카에서 숨긴(알았음) 단어 다시 보여주기 -->
+<dialog id="kdlg">
+  <div class="bar">
+    <button class="icon" id="k-back" type="button" aria-label="닫기">&#8592;</button>
+    <span class="tt" id="k-title">다시 보여줘</span>
+  </div>
+  <div class="mf" id="k-body" style="padding:0"></div>
 </dialog>
 
 <!-- 단어 모음 -->
@@ -932,6 +945,10 @@ dialog::backdrop { background: transparent; }
   }
   /* ================= 복습 기록 (폰마다 따로) ================= */
   var SRS = lsGet('jg-srs', {});
+  // 클카에서 "알았음"을 누른 단어 — 강 클카에서만 숨김 (폰마다 따로)
+  var KNOWN = lsGet('jg-known', {});
+  function setKnown(id, on) { if (on) KNOWN[id] = 1; else delete KNOWN[id]; lsSet('jg-known', KNOWN); }
+  function knownIn(v, p) { return words().filter(function (x) { return volOf(x) === v && x.part === p && KNOWN[x.id]; }); }
   function srsOf(id) { return SRS[id]; }
   function nextLevel(r, rating) {
     var L = r ? r.level : -1;
@@ -987,7 +1004,9 @@ dialog::backdrop { background: transparent; }
       var r = srsOf(x.id); if (!r) nw++; else if (r.due <= t) due++;
     });
     var lon = !!(SQ && SQ.on && SQ.src === v + '-' + p);
+    var kn = knownIn(v, p).length;
     return '<span class="pbt"><button class="go ls' + (lon ? ' on' : '') + '" data-listen="' + p + '" type="button">' + (lon ? '■ 정지' : '▶ 듣기') + '</button>' + (due ? '<button class="go rv" data-study="' + p + '" data-m="due" type="button">복습 ' + due + '</button>' : '') +
+      (kn ? '<button class="go" data-known="' + p + '" type="button">다시 ' + kn + '</button>' : '') +
       '<button class="go" data-study="' + p + '" data-m="all" type="button">클카</button></span>';
   }
   function renderMn() {
@@ -1121,6 +1140,8 @@ dialog::backdrop { background: transparent; }
       if (lb) { listenPart(Number(lb.dataset.listen)); return; }
       var s = e.target.closest('[data-study]');
       if (s) { openStudy(Number(s.dataset.study), s.dataset.m); return; }
+      var kb = e.target.closest('[data-known]');
+      if (kb) { openKnown(Number(kb.dataset.known)); return; }
       var t = e.target.closest('.tile'); if (!t) return;
       if (longDone) { longDone = false; return; }
       if (searching) { SEEN[t.dataset.id] = (SEEN[t.dataset.id] || 0) + 1; lsSet('jg-seen', SEEN); setTimeout(renderMn, 300); var fx = MN.get(t.dataset.id); if (fx) toast(label(fx) + '에 있는 단어입니다'); }
@@ -1302,10 +1323,30 @@ dialog::backdrop { background: transparent; }
   function openStudy(part, m) {
     var t = today(), list = bookSort(words().filter(function (x) { return volOf(x) === vol && x.part === part; }));
     if (m === 'due') list = list.filter(function (x) { var r = srsOf(x.id); return r && r.due <= t; });
+    if (m === 'all') list = list.filter(function (x) { return !KNOWN[x.id]; });
     var ids = list.map(function (x) { return x.id; });
-    if (!ids.length) return;
-    V = { type: 'card', mode: 'study', label: vname(vol) + ' ' + part + '강 ' + (m === 'due' ? '복습' : '클카'), ids: ids, i: 0, again: {}, total: ids.length };
-    $('vdlg').showModal(); renderViewer();
+    if (!ids.length) {
+      if (m === 'all') toast(part + '강은 모두 "알았음"입니다. 제목 줄의 "다시" 버튼으로 다시 볼 수 있습니다');
+      return false;
+    }
+    V = { type: 'card', mode: 'study', label: vname(vol) + ' ' + part + '강 ' + (m === 'due' ? '복습' : '클카'), ids: ids, i: 0, again: {}, total: ids.length, part: m === 'all' ? part : 0 };
+    if (!$('vdlg').open) $('vdlg').showModal();
+    renderViewer();
+    return true;
+  }
+  // 다음 강 클카 — 모두 알았음인 강은 건너뜀
+  function nextPart() {
+    var ps = partsOf(vol);
+    for (var k = ps.indexOf(V.part) + 1; k < ps.length; k++) {
+      var p = ps[k], has = words().some(function (x) { return volOf(x) === vol && x.part === p && x.title && !KNOWN[x.id]; });
+      if (has) return p;
+    }
+    return 0;
+  }
+  function goNextPart() {
+    var np = nextPart();
+    if (!np) { toast(vname(vol) + '의 마지막 강입니다'); return; }
+    setSel(np); openStudy(np, 'all');
   }
   // 앞뒤 카드 소리를 미리 받아 둠 — 넘기는 순간 바로 읽게 (이전 1장, 다음 5장)
   function warmNear() {
@@ -1472,8 +1513,13 @@ dialog::backdrop { background: transparent; }
     if (V.type === 'card' && V.mode === 'study' && V.i >= V.ids.length) {
       $('v-title').textContent = V.label;
       $('v-prev').hidden = $('v-next').hidden = $('v-edit').hidden = true;
-      stage.innerHTML = '<div class="vdone"><div class="big">끝!</div><div>' + V.total + '단어를 봤습니다.</div><br><button class="mstart" id="v-close2">돌아가기</button></div>';
+      var np = V.part ? nextPart() : 0;
+      $('v-next').hidden = !np;
+      stage.innerHTML = '<div class="vdone"><div class="big">' + (V.part ? V.part + '강 끝!' : '끝!') + '</div><div>' + V.total + '단어를 봤습니다.</div>' +
+        (np ? '<div style="margin-top:8px">▼ 더 넘기면 ' + np + '강 클카로 넘어갑니다</div><br><button class="mstart" id="v-nextp">' + np + '강 클카</button>' : '') +
+        '<br><button class="mstart" id="v-close2">돌아가기</button></div>';
       $('v-close2').onclick = closeViewer;
+      if (np) $('v-nextp').onclick = goNextPart;
       return;
     }
     if (!V.ids.length) { closeViewer(); return; }
@@ -1522,11 +1568,15 @@ dialog::backdrop { background: transparent; }
         (x.cf ? '<div class="vcf">헷갈리는 단어: ' + esc(x.cf) + '</div>' : '') +
         exHtml(x) +
         '<div class="rate"><button class="r0" data-r="0">몰랐음<small>' + (d[0] === 1 ? '내일' : d[0] + '일 뒤') + '</small></button>' +
-        '<button class="r1" data-r="1">헷갈림<small>' + d[1] + '일 뒤</small></button>' +
         '<button class="r2" data-r="2">알았음<small>' + d[2] + '일 뒤</small></button></div>' +
         '</div>';
       warm(x.title);
       if ($('v-ex')) { $('v-ex').onclick = function () { sayEx(exPlain(x)); }; bindSpd($('v-ex'), exPlain(x)); }
+      // 클카 뒷면: 그림이나 빈 곳을 누르면 앞면(단어만)으로 돌아가고 단어를 다시 읽어 줌
+      if (V.mode === 'study' && x.title) $('vcard').onclick = function (e) {
+        if (e.target.closest('button, .vex, .micres, .vmemo, a, input, textarea')) return;
+        V.flip = false; V.spoken = null; renderViewer();
+      };
       // 카드 보기에서 처음 열 때와 넘길 때(위·아래) 단어를 자동으로 읽어 줌
       if (V.mode === 'browse' && x.title && V.spoken !== x.id + ':' + V.i) { V.spoken = x.id + ':' + V.i; say(x.title); }
       if ($('v-say')) $('v-say').onclick = function () {
@@ -1543,6 +1593,7 @@ dialog::backdrop { background: transparent; }
         b.onclick = function () {
           var k = Number(b.dataset.r);
           rate(x.id, k);
+          setKnown(x.id, k === 2);
           if (V.mode === 'study' && k === 0 && !V.again[x.id]) { V.again[x.id] = true; V.ids.push(x.id); }
           renderMn();
           if (V.mode === 'study' || V.i < V.ids.length - 1) { V.i++; V.flip = false; renderViewer('down'); }
@@ -1554,7 +1605,8 @@ dialog::backdrop { background: transparent; }
     if (dir) requestAnimationFrame(function () { requestAnimationFrame(function () { var c = $('vcard'); if (c) c.className = 'vcard'; }); });
   }
   function go(step) {
-    if (!V || (V.type === 'card' && V.mode === 'study' && V.i >= V.ids.length)) return;
+    if (V && V.type === 'card' && V.mode === 'study' && V.i >= V.ids.length) { if (step > 0 && V.part) goNextPart(); return; }
+    if (!V) return;
     var n = V.i + step;
     if (n < 0) { toast(V.type === 'page' ? '첫 쪽입니다' : '첫 단어입니다'); return; }
     if (n >= V.ids.length) {
@@ -1580,6 +1632,24 @@ dialog::backdrop { background: transparent; }
     setTimeout(function () { go(false); }, 700);
   }
   function afterEdit(id) { focusId = id; if (!document.querySelector('dialog[open]')) { renderMn(); focusTile(id); } }
+  // 다시 보여줘 — 전체 또는 하나씩
+  var KP = 0;
+  function openKnown(p) { KP = p; renderKnown(); $('kdlg').showModal(); }
+  function renderKnown() {
+    var ks = bookSort(knownIn(vol, KP));
+    $('k-title').textContent = KP + '강 숨긴 단어 ' + ks.length + '개';
+    if (!ks.length) { $('kdlg').close(); renderMn(); return; }
+    var h = '<button class="btn pri kall" id="k-all" type="button">전체 다시 보여줘</button><div class="klist">';
+    ks.forEach(function (x) {
+      h += '<div class="krow"><span class="w">' + esc(x.title) + '</span><span class="m">' + esc(x.mean || '') + '</span>' +
+        '<button class="btn" data-id="' + esc(x.id) + '" type="button">보여줘</button></div>';
+    });
+    $('k-body').innerHTML = h + '</div>';
+    $('k-all').onclick = function () { ks.forEach(function (x) { delete KNOWN[x.id]; }); lsSet('jg-known', KNOWN); toast(KP + '강 단어를 모두 다시 보여줍니다'); renderKnown(); };
+    $('k-body').querySelectorAll('.krow button').forEach(function (b) { b.onclick = function () { setKnown(b.dataset.id, false); renderKnown(); }; });
+  }
+  $('k-back').addEventListener('click', function () { $('kdlg').close(); renderMn(); });
+  $('kdlg').addEventListener('cancel', function (e) { e.preventDefault(); $('kdlg').close(); renderMn(); });
   function closeViewer() {
     var cur = V && V.ids && V.ids[V.i];
     $('vdlg').close(); V = null; renderMn(); if ($('abdlg').open) renderAbc();
