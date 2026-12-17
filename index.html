@@ -2395,7 +2395,9 @@ dialog::backdrop { background: transparent; }
   $('sp-n').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b && SP) setN(Number(b.dataset.n)); });
   function setupSplit() {
     var cv = $('scv'), W = SP.page.width, Hh = SP.page.height, dpr = window.devicePixelRatio || 1;
-    var cw = Math.max(200, window.innerWidth - 32), ch = Math.max(200, window.innerHeight * 0.66);
+    // 사진 높이 = 버튼들 아래에 남은 화면 높이 — 스크롤 없이 사진 전체가 보이게
+    var body = cv.parentNode, top = cv.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
+    var cw = Math.max(200, window.innerWidth - 32), ch = Math.max(200, body.clientHeight - top - 28);
     var s = Math.min(cw / W, ch / Hh);
     SP.CW = W * s; SP.CH = Hh * s; SP.dpr = dpr;
     cv.style.width = SP.CW + 'px'; cv.style.height = SP.CH + 'px';
