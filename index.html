@@ -634,6 +634,8 @@ dialog::backdrop { background: transparent; }
     <input id="f-wmean" autocomplete="off">
     <label>발음기호 (선택)</label>
     <input id="f-pron" autocomplete="off" autocapitalize="none">
+    <label>순서</label>
+    <select id="f-pos"></select>
     <label>예문 (영어) — 단어를 *별표*로 감싸면 그 부분이 빈칸이 됩니다</label>
     <textarea id="f-ex" rows="2" autocapitalize="sentences" style="min-height:64px"></textarea>
     <label>예문 해석</label>
@@ -911,10 +913,12 @@ dialog::backdrop { background: transparent; }
     return MN.list().filter(function (x) { return kindOf(x) === 'audio'; })
       .sort(function (a, b) { return vcmp(a, b) || ((a.part || 0) - (b.part || 0)); });
   }
+  // 강 안의 순서 — 직접 옮긴 단어는 sk, 아니면 페이지·칸 순서 (새로 올린 단어는 맨 뒤)
+  function skOf(x) { return x.sk != null ? Number(x.sk) : (x.pno || 0) * 1000 + (x.ord || 0); }
   function bookSort(list) {
     return list.slice().sort(function (a, b) {
       return vcmp(a, b) || ((a.part || 0) - (b.part || 0)) ||
-             ((a.pno || 0) - (b.pno || 0)) || ((a.ord || 0) - (b.ord || 0)) || ((a.created || 0) - (b.created || 0));
+             (skOf(a) - skOf(b)) || ((a.created || 0) - (b.created || 0));
     });
   }
   function audioOf(v, p) { return MN.get('a-' + v + '-' + p); }
@@ -1024,7 +1028,7 @@ dialog::backdrop { background: transparent; }
       var all = bookSort(words()).filter(function (x) { return volOf(x) === vol; });
       partsOf(vol).forEach(function (p) {
         var ws = all.filter(function (x) { return x.part === p; });
-        h += '<div class="phd" id="ph-' + p + '" data-p="' + p + '"><b>' + p + '강</b>' + (ws.length ? studyBtn(vol, p) : '') + '</div>';
+        h += '<div class="phd" id="ph-' + p + '" data-p="' + p + '"><b>' + p + '강</b>' + (ws.length ? studyBtn(vol, p) : '<span class="pbt"><button class="go" data-delpart="' + p + '" type="button">' + (DP === vol + '-' + p ? '정말 삭제' : '강 삭제') + '</button></span>') + '</div>';
         h += ws.length ? '<div class="tgrid">' + ws.map(function (x) { return tileHtml(x, false); }).join('') + '</div>' : '<div class="c-mut" style="font-size:13px;padding:4px 2px">아직 단어가 없습니다</div>';
         n++;
       });
@@ -1140,6 +1144,8 @@ dialog::backdrop { background: transparent; }
       if (lb) { listenPart(Number(lb.dataset.listen)); return; }
       var s = e.target.closest('[data-study]');
       if (s) { openStudy(Number(s.dataset.study), s.dataset.m); return; }
+      var dp = e.target.closest('[data-delpart]');
+      if (dp) { delPart(Number(dp.dataset.delpart)); return; }
       var kb = e.target.closest('[data-known]');
       if (kb) { openKnown(Number(kb.dataset.known)); return; }
       var t = e.target.closest('.tile'); if (!t) return;
@@ -1632,6 +1638,19 @@ dialog::backdrop { background: transparent; }
     setTimeout(function () { go(false); }, 700);
   }
   function afterEdit(id) { focusId = id; if (!document.querySelector('dialog[open]')) { renderMn(); focusTile(id); } }
+  // 강 삭제 — 단어가 없는 강만 (남은 페이지 사진·mp3 기록을 지움). 두 번 눌러야 지워짐
+  var DP = '';
+  async function delPart(p) {
+    var key = vol + '-' + p;
+    if (words().some(function (x) { return volOf(x) === vol && x.part === p; })) { toast('단어가 있는 강은 지울 수 없습니다'); return; }
+    if (DP !== key) { DP = key; renderMn(); setTimeout(function () { if (DP === key) { DP = ''; renderMn(); } }, 4000); return; }
+    DP = '';
+    var items = MN.list().filter(function (x) { return volOf(x) === vol && x.part === p; });
+    items.forEach(function (x) { if (x.photo || x.kind === 'page' || x.kind === 'audio') fetch(API + '/photo/' + x.id, { method: 'DELETE', headers: H }).catch(function () {}); });
+    if (items.length) await MN.putMany(items.map(function (x) { return Object.assign({}, x, { del: true }); }));
+    toast(vname(vol) + ' ' + p + '강을 지웠습니다');
+    renderMn();
+  }
   // 다시 보여줘 — 전체 또는 하나씩
   var KP = 0;
   function openKnown(p) { KP = p; renderKnown(); $('kdlg').showModal(); }
@@ -2168,6 +2187,28 @@ dialog::backdrop { background: transparent; }
   $('q-back').addEventListener('click', function () { $('qdlg').close(); });
   $('qdlg').addEventListener('cancel', function (e) { e.preventDefault(); $('qdlg').close(); });
 
+  /* ================= 단어 순서 바꾸기 ================= */
+  function partWords(w) { return bookSort(words().filter(function (x) { return volOf(x) === volOf(w) && x.part === w.part; })); }
+  function fillPos(w) {
+    var list = partWords(w), h = '<option value="">그대로 (' + (list.map(function (x) { return x.id; }).indexOf(w.id) + 1) + '번째)</option>';
+    h += '<option value="first">맨 앞으로</option>';
+    list.forEach(function (x, i) { if (x.id !== w.id) h += '<option value="b:' + esc(x.id) + '">' + (i + 1) + '. ' + esc(x.title || '(이름 없음)') + ' 앞으로</option>'; });
+    h += '<option value="last">맨 뒤로</option>';
+    $('f-pos').innerHTML = h; $('f-pos').value = '';
+  }
+  // 강 안의 단어를 새 순서대로 10, 20, 30… 번호를 매겨 서버에 저장
+  async function moveWord(id, pos) {
+    var w = MN.get(id); if (!w) return;
+    var list = partWords(w).filter(function (x) { return x.id !== id; }), at = list.length;
+    if (pos === 'first') at = 0;
+    else if (pos.indexOf('b:') === 0) { var k = list.map(function (x) { return x.id; }).indexOf(pos.slice(2)); if (k >= 0) at = k; }
+    list.splice(at, 0, w);
+    var out = [];
+    list.forEach(function (x, i) { var sk = (i + 1) * 10; if (x.sk !== sk) out.push(Object.assign({}, MN.get(x.id) || x, { sk: sk })); });
+    if (out.length) await MN.putMany(out);
+    toast('순서를 바꿨습니다 (' + (at + 1) + '번째)');
+  }
+
   /* ================= 단어 고치기 ================= */
   var EW = null;
   function openWordEdit(id) {
@@ -2178,6 +2219,7 @@ dialog::backdrop { background: transparent; }
     $('f-wmean').value = w.mean || '';
     $('f-ex').value = w.ex || '';
     $('f-exk').value = w.exk || '';
+    fillPos(w);
     $('e-err').textContent = '';
     $('e-del').textContent = '삭제';
     var img = $('e-img');
@@ -2191,7 +2233,9 @@ dialog::backdrop { background: transparent; }
     var title = $('f-word').value.trim();
     if (!title) { $('e-err').textContent = '단어를 입력해 주세요.'; return; }
     $('edlg').close();
+    var pos = $('f-pos').value;
     await MN.put(Object.assign({}, w, { title: title, pron: $('f-pron').value.trim(), mean: $('f-wmean').value.trim(), ex: $('f-ex').value.trim(), exk: $('f-exk').value.trim() }));
+    if (pos) await moveWord(w.id, pos);
     afterEdit(w.id);
   });
   $('e-del').addEventListener('click', async function () {
