@@ -1037,9 +1037,24 @@ dialog::backdrop { background: transparent; }
     var y = window.scrollY;
     listEl.innerHTML = h;
     em.hidden = n > 0;
-    if (!searching && pendingJump && n) { pendingJump = false; jumpTo(sel(), false); }
+    if (!searching && pendingJump && n) { pendingJump = false; startJump(sel()); }
     else window.scrollTo(0, y);
   }
+  // 보던 강으로 이동 — 그림이 늦게 불러와져 화면 높이가 바뀌어도, 직접 손대기 전까지 그 강에 계속 맞춤
+  var JUMP = null;
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  function startJump(p) { JUMP = { p: p, t: Date.now() }; jumpTo(p, false); }
+  var jumpRaf = 0;
+  function reJump() {
+    if (!JUMP || jumpRaf) return;
+    jumpRaf = requestAnimationFrame(function () {
+      jumpRaf = 0;
+      if (!JUMP) return;
+      if (Date.now() - JUMP.t > 15000 || userScrollAt > JUMP.t || tab !== 'mn' || searching) { JUMP = null; return; }
+      jumpTo(JUMP.p, false);
+    });
+  }
+  $('mn-list').addEventListener('load', function (e) { if (e.target.tagName === 'IMG') reJump(); }, true);
   function jumpTo(p, smooth) {
     var el = p && $('ph-' + p);
     if (!el) { window.scrollTo(0, 0); return; }
@@ -1069,6 +1084,8 @@ dialog::backdrop { background: transparent; }
   var spyT = 0;
   window.addEventListener('scroll', function () {
     if (tab !== 'mn' || searching || spyT) return;
+    if (JUMP && userScrollAt <= JUMP.t && Date.now() - JUMP.t < 15000) return;
+    JUMP = null;
     spyT = setTimeout(function () {
       spyT = 0;
       var hh = hdrH(), cur = null;
