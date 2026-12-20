@@ -2966,7 +2966,7 @@ dialog::backdrop { background: transparent; }
   renderMn();
   render();
   sync();
-  // 앱을 열 때·1시간 넘게 지나 돌아올 때는 메인 화면(연상단어 맨 위)부터
+  // 1시간 넘게 지나 돌아올 때는 열린 창을 닫고 연상단어 화면으로 — 마지막에 보던 권·강으로 바로 이동
   var hiddenAt = 0;
   function goHome() {
     if (SQ.on || !au.paused) return;
@@ -2975,7 +2975,7 @@ dialog::backdrop { background: transparent; }
     NM = null;
     document.querySelectorAll('dialog[open]').forEach(function (d) { if (d.id !== 'ddlg') d.close(); });
     if (searching) { searching = false; $('h-ms').hidden = true; $('h-mn').hidden = false; }
-    tabScroll.mn = 0; setTab('mn'); renderMn(); window.scrollTo(0, 0);
+    tabScroll.mn = null; setTab('mn'); renderMn();
   }
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
