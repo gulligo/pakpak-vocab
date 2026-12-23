@@ -474,6 +474,7 @@ dialog::backdrop { background: transparent; }
     </div>
     <button class="big a" id="s-page" type="button">📄 페이지 사진으로 단어 추가</button>
     <button class="big b" id="s-mp3" type="button">🎵 이 강 mp3 올리기 / 바꾸기</button>
+    <label class="dchk"><input type="checkbox" id="s-main"> 이 폰이 메인 폰 <small>(메인 폰에서 지우면 모든 폰에서 지워짐 · 메인이 아닌 폰에서 지우면 그 폰에서만 숨김)</small></label>
     <label class="dchk"><input type="checkbox" id="s-daily"> 앱을 열면 오늘의 단어 먼저 보기 <small>(⭐ 어려운 단어 · 1시간에 한 번 · 이 폰만)</small></label>
     <button class="big c" id="s-close" type="button">닫기</button>
   </div>
@@ -907,8 +908,11 @@ dialog::backdrop { background: transparent; }
     return bookSort(words().filter(function (x) { return tkey(x.title) === k; }))[0] || null;
   }
   function volOf(x) { return x.vol || 1; }
-  function words() { return MN.list().filter(function (x) { return kindOf(x) === 'word'; }); }
-  function pages() { return MN.list().filter(function (x) { return kindOf(x) === 'page'; }); }
+  // 메인 폰이 아니면 지운 것은 이 폰에서만 숨김 (서버·다른 폰에는 그대로)
+  var MAIN = lsGet('jg-main', false), HIDE = lsGet('jg-hide', {});
+  function hideLocal(list) { list.forEach(function (x) { HIDE[x.id] = 1; delete SRS[x.id]; }); lsSet('jg-hide', HIDE); lsSet('jg-srs', SRS); }
+  function words() { return MN.list().filter(function (x) { return kindOf(x) === 'word' && !HIDE[x.id]; }); }
+  function pages() { return MN.list().filter(function (x) { return kindOf(x) === 'page' && !HIDE[x.id]; }); }
   function audios() {
     return MN.list().filter(function (x) { return kindOf(x) === 'audio'; })
       .sort(function (a, b) { return vcmp(a, b) || ((a.part || 0) - (b.part || 0)); });
@@ -944,7 +948,7 @@ dialog::backdrop { background: transparent; }
   var pendingJump = false;
   function partsOf(v) {
     var s = {};
-    MN.list().forEach(function (x) { if (volOf(x) === v && x.part) s[x.part] = true; });
+    MN.list().forEach(function (x) { if (volOf(x) === v && x.part && !HIDE[x.id]) s[x.part] = true; });
     return Object.keys(s).map(Number).sort(function (a, b) { return a - b; });
   }
   /* ================= 복습 기록 (폰마다 따로) ================= */
@@ -1693,6 +1697,7 @@ dialog::backdrop { background: transparent; }
     if (DP !== key) { DP = key; renderMn(); setTimeout(function () { if (DP === key) { DP = ''; renderMn(); } }, 4000); return; }
     DP = '';
     var items = MN.list().filter(function (x) { return volOf(x) === vol && x.part === p; });
+    if (!MAIN) { hideLocal(items); toast(p + '강을 이 폰에서만 지웠습니다'); renderMn(); return; }
     items.forEach(function (x) { if (x.photo || x.kind === 'page' || x.kind === 'audio') fetch(API + '/photo/' + x.id, { method: 'DELETE', headers: H }).catch(function () {}); });
     if (items.length) await MN.putMany(items.map(function (x) { return Object.assign({}, x, { del: true }); }));
     toast(vname(vol) + ' ' + p + '강을 지웠습니다');
@@ -2289,6 +2294,7 @@ dialog::backdrop { background: transparent; }
     if (!EW.armed) { EW.armed = true; $('e-del').textContent = '정말 삭제'; return; }
     var w = MN.get(EW.id); $('edlg').close();
     if (!w) return;
+    if (!MAIN) { hideLocal([w]); toast('이 폰에서만 지웠습니다 (메인 폰에는 그대로 있습니다)'); renderMn(); return; }
     if (w.photo) fetch(API + '/photo/' + w.id, { method: 'DELETE', headers: H }).catch(function () {});
     delete SRS[w.id]; lsSet('jg-srs', SRS);
     await MN.put(Object.assign({}, w, { del: true }));
@@ -2849,6 +2855,7 @@ dialog::backdrop { background: transparent; }
     var pg = MN.get(NM.pid), ws = NM.words;
     closeNames();
     if (!pg) return;
+    if (!MAIN) { hideLocal([pg].concat(ws)); toast('이 폰에서만 지웠습니다 (메인 폰에는 그대로 있습니다)'); renderMn(); return; }
     var list = [Object.assign({}, pg, { del: true })];
     ws.forEach(function (w) { list.push(Object.assign({}, w, { del: true })); delete SRS[w.id]; });
     lsSet('jg-srs', SRS);
@@ -2965,6 +2972,8 @@ dialog::backdrop { background: transparent; }
 
   /* ================= 오늘의 단어 (잠금 해제 시) ================= */
   var DW = { id: null };
+  $('s-main').checked = !!MAIN;
+  $('s-main').addEventListener('change', function () { MAIN = $('s-main').checked; lsSet('jg-main', MAIN); toast(MAIN ? '이 폰을 메인 폰으로 정했습니다' : '이 폰은 메인 폰이 아닙니다'); });
   $('s-daily').checked = localStorage.getItem('jg-daily') === '1';
   $('s-daily').addEventListener('change', function () {
     localStorage.setItem('jg-daily', $('s-daily').checked ? '1' : '0');
