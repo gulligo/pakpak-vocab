@@ -1348,7 +1348,7 @@ dialog::backdrop { background: transparent; }
     V = { type: 'card', mode: 'browse', ids: ids, i: Math.max(0, ids.indexOf(id)), again: {}, cross: true };
     $('vdlg').showModal(); renderViewer();
   }
-  function openStudy(part, m) {
+  function openStudy(part, m, quiet) {
     var t = today(), list = bookSort(words().filter(function (x) { return volOf(x) === vol && x.part === part; }));
     if (m === 'due') list = list.filter(function (x) { var r = srsOf(x.id); return r && r.due <= t; });
     if (m === 'all') list = list.filter(function (x) { return !KNOWN[x.id]; });
@@ -1359,7 +1359,7 @@ dialog::backdrop { background: transparent; }
     }
     V = { type: 'card', mode: 'study', label: vname(vol) + ' ' + part + '강 ' + (m === 'due' ? '복습' : '클카'), ids: ids, i: 0, again: {}, total: ids.length, part: m === 'all' ? part : 0 };
     if (!$('vdlg').open) $('vdlg').showModal();
-    renderViewer();
+    if (!quiet) renderViewer();
     return true;
   }
   // 다음 강 클카 — 모두 알았음인 강은 건너뜀
@@ -1380,16 +1380,27 @@ dialog::backdrop { background: transparent; }
     }
     return 0;
   }
+  // 강과 강 사이에는 "N강" 구분 카드를 한 장 보여 줌 — 같은 쪽으로 한 번 더 넘기면 그 강, 반대로 넘기면 원래 자리
   function goPrevPart() {
     var pp = prevPart();
     if (!pp) { toast(vname(vol) + '의 첫 강입니다'); return; }
+    var from = V.part, old = V;
     setSel(pp);
-    if (openStudy(pp, 'all')) { V.i = V.ids.length - 1; V.flip = false; renderViewer('up'); toast(pp + '강으로 넘어갑니다'); }
+    if (openStudy(pp, 'all', true)) {
+      V.i = V.ids.length - 1; V.flip = false;
+      V.div = { p: pp, n: V.i, dir: -1, back: function () { setSel(from); V = old; V.i = 0; V.flip = false; renderViewer('down'); } };
+      renderViewer('up');
+    }
   }
   function goNextPart() {
     var np = nextPart();
     if (!np) { toast(vname(vol) + '의 마지막 강입니다'); return; }
-    setSel(np); openStudy(np, 'all');
+    var from = V.part, old = V;
+    setSel(np);
+    if (openStudy(np, 'all', true)) {
+      V.div = { p: np, n: 0, dir: 1, back: function () { setSel(from); V = old; V.i = V.ids.length; renderViewer('up'); } };
+      renderViewer('down');
+    }
   }
   // 앞뒤 카드 소리를 미리 받아 둠 — 넘기는 순간 바로 읽게 (이전 1장, 다음 5장)
   function warmNear() {
@@ -1553,6 +1564,14 @@ dialog::backdrop { background: transparent; }
     if (!V) return;
     V.ids = V.ids.filter(function (id) { return MN.get(id); });
     var stage = $('vstage');
+    if (V.div) {
+      var dp = V.div.p, dc = words().filter(function (x) { return volOf(x) === vol && x.part === dp; }).length;
+      $('v-title').textContent = vname(vol) + ' ' + dp + '강';
+      $('v-prev').hidden = $('v-next').hidden = false; $('v-edit').hidden = true;
+      stage.innerHTML = '<div class="vdone"><div class="big" style="font-size:64px;margin-bottom:14px">' + dp + '강</div><div>' + esc(vname(vol)) + ' · ' + dc + '단어</div>' +
+        '<div style="margin-top:18px">' + (V.div.dir > 0 ? '▼ 넘기면 ' + dp + '강 시작' : '▲ 올리면 ' + dp + '강 마지막 단어') + '</div></div>';
+      return;
+    }
     if (V.type === 'card' && V.mode === 'study' && V.i >= V.ids.length) {
       $('v-title').textContent = V.label;
       $('v-prev').hidden = $('v-next').hidden = $('v-edit').hidden = true;
@@ -1650,6 +1669,13 @@ dialog::backdrop { background: transparent; }
     if (dir) requestAnimationFrame(function () { requestAnimationFrame(function () { var c = $('vcard'); if (c) c.className = 'vcard'; }); });
   }
   function go(step) {
+    if (V && V.div) {
+      var d = V.div; V.div = null;
+      if ((step > 0) === (d.dir > 0)) { V.i = d.n; V.flip = false; renderViewer(step > 0 ? 'down' : 'up'); }
+      else if (d.back) d.back();
+      else renderViewer(step > 0 ? 'down' : 'up');
+      return;
+    }
     if (V && V.type === 'card' && V.mode === 'study' && V.i >= V.ids.length) {
       if (step > 0 && V.part) goNextPart();
       else if (step < 0) { V.i = V.ids.length - 1; V.flip = false; renderViewer('up'); }
@@ -1663,7 +1689,12 @@ dialog::backdrop { background: transparent; }
     }
     if (V.cross && n < V.ids.length) {
       var a = MN.get(V.ids[V.i]), c = MN.get(V.ids[n]);
-      if (a && c && a.part !== c.part) { toast(c.part + '강으로 넘어갑니다'); setSel(c.part); }
+      if (a && c && a.part !== c.part) {
+        setSel(c.part);
+        V.div = { p: c.part, n: n, dir: step, back: (function (pa) { return function () { setSel(pa); renderViewer(step > 0 ? 'up' : 'down'); }; })(a.part) };
+        renderViewer(step > 0 ? 'down' : 'up');
+        return;
+      }
     }
     if (V.cross && n >= V.ids.length) { toast(vname(vol) + '의 마지막 단어입니다'); return; }
     if (n >= V.ids.length) {
