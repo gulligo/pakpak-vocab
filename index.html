@@ -171,6 +171,7 @@ dialog::backdrop { background: transparent; }
 .c-red { color: var(--danger); } .c-ok { color: var(--ok); } .c-mut { color: var(--muted); }
 
 /* 연상 카드 */
+#vstage img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 #vstage { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
 .vcard { transition: transform .18s ease, opacity .18s ease; }
 .vcard.out-up { transform: translateY(-40px); opacity: 0; }
@@ -1117,9 +1118,24 @@ dialog::backdrop { background: transparent; }
   $('sbtn').addEventListener('click', function () {
     searching = true; $('h-mn').hidden = true; $('h-ms').hidden = false;
     $('mq').value = ''; renderMn(); window.scrollTo(0, 0); $('mq').focus();
+    ovPush('search');
   });
-  $('sclose').addEventListener('click', function () {
+  function closeSearch() {
+    if (!searching) return;
     searching = false; $('h-ms').hidden = true; $('h-mn').hidden = false; pendingJump = true; renderMn();
+    ovPop('search');
+  }
+  $('sclose').addEventListener('click', closeSearch);
+
+  /* ================= 휴대폰 뒤로 버튼 — 찾기 · + 창 · 듣기 창은 그 창만 닫기 (앱에서 나가지 않게) ================= */
+  var OVSKIP = false;
+  function ovPush(n) { if (!(history.state && history.state.ov === n)) history.pushState({ ov: n }, ''); }
+  function ovPop(n) { if (history.state && history.state.ov === n) { OVSKIP = true; history.back(); } }
+  window.addEventListener('popstate', function () {
+    if (OVSKIP) { OVSKIP = false; return; }
+    if (!$('lsheet').hidden) { $('lsheet').hidden = true; return; }
+    if (!$('sheet').hidden) { saveVname(); $('sheet').hidden = true; return; }
+    if (searching) { searching = false; $('h-ms').hidden = true; $('h-mn').hidden = false; pendingJump = true; renderMn(); }
   });
   $('mq').addEventListener('input', function () {
     if ($('mq').value.trim() === '9981') {
@@ -1298,6 +1314,7 @@ dialog::backdrop { background: transparent; }
     $('s-vol').value = vol; fillVname();
     var lp = lsGet('jg-lastpart', ''); $('s-part').value = lp ? String(lp) : '';
     $('sheet').hidden = false;
+    ovPush('sheet');
   }
   function fillVname() {
     var n = Math.max(1, Math.min(9, int($('s-vol').value, 1))), x = vinfo(n);
@@ -1312,7 +1329,7 @@ dialog::backdrop { background: transparent; }
     await MN.put(Object.assign({}, x || { id: 'vn-' + n, kind: 'vname', vol: n, created: Date.now() }, { name: nm, ord: od }));
     renderMn();
   }
-  function closeSheet() { saveVname(); $('sheet').hidden = true; }
+  function closeSheet() { saveVname(); $('sheet').hidden = true; ovPop('sheet'); }
   $('s-close').addEventListener('click', closeSheet);
   $('sheet').addEventListener('click', function (e) { if (e.target.id === 'sheet') closeSheet(); });
   var target = { vol: 1, part: 1 };
@@ -1593,7 +1610,9 @@ dialog::backdrop { background: transparent; }
     if (V.type === 'page') {
       $('v-title').textContent = label(x) + ' · ' + (V.i + 1) + ' / ' + V.ids.length + '쪽';
       stage.innerHTML = '<div class="vcard' + anim + '" id="vcard"><img class="vpage" alt="" src="' + esc(photoUrl(x)) + '">' +
+        (String(x.memo || '').trim() ? '<div class="vmemo" id="v-memo" style="margin-top:10px"><b>📝 메모</b>\n' + esc(x.memo) + '</div>' : '') +
         '</div>';
+      if ($('v-memo')) $('v-memo').onclick = function () { openMemo(x.id); };
     } else {
       var tn = V.i + 1, tt = V.ids.length;
       if (V.cross) { var same = V.ids.filter(function (id) { var y = MN.get(id); return y && y.part === x.part; }); tn = same.indexOf(x.id) + 1; tt = same.length; }
@@ -1985,14 +2004,16 @@ dialog::backdrop { background: transparent; }
     $('l-title').textContent = vname(vol) + ' ' + p + '강 듣기';
     $('l-rep').value = String(SQ.reps); $('l-ord').value = SQ.ord; $('l-gap').value = String(SQ.gap);
     $('lsheet').hidden = false;
+    ovPush('lsheet');
   }
-  $('l-close').addEventListener('click', function () { $('lsheet').hidden = true; });
-  $('lsheet').addEventListener('click', function (e) { if (e.target.id === 'lsheet') $('lsheet').hidden = true; });
+  function closeLsheet() { $('lsheet').hidden = true; ovPop('lsheet'); }
+  $('l-close').addEventListener('click', closeLsheet);
+  $('lsheet').addEventListener('click', function (e) { if (e.target.id === 'lsheet') closeLsheet(); });
   $('l-go').addEventListener('click', function () {
     SQ.reps = Number($('l-rep').value) || 1; SQ.ord = $('l-ord').value; SQ.gap = Number($('l-gap').value) || 0;
     lsSet('jg-sq-rep', SQ.reps); lsSet('jg-sq-ord', SQ.ord); lsSet('jg-sq-gap', SQ.gap);
     $('t-rep').value = String(SQ.reps); $('t-ord').value = SQ.ord; $('t-gap').value = String(SQ.gap);
-    $('lsheet').hidden = true;
+    closeLsheet();
     listenStart(LP);
   });
   function listenStart(p) {
@@ -2122,6 +2143,21 @@ dialog::backdrop { background: transparent; }
       top0 = st.scrollTop <= 2;
       bot0 = st.scrollTop + st.clientHeight >= st.scrollHeight - 2;
     }, { passive: true });
+    // 카드(단어 카드 · 그림 한 장)를 길게 누르면 메모 창
+    var lpT = 0, lpX = 0, lpY = 0, lpDone = false;
+    function lpClear() { clearTimeout(lpT); lpT = 0; }
+    st.addEventListener('pointerdown', function (e) {
+      lpDone = false; lpClear();
+      if (!V || V.div || !e.target.closest('#vcard') || e.target.closest('button, input, textarea, a, .exsp')) return;
+      var id = V.ids[V.i]; if (!id || !MN.get(id)) return;
+      lpX = e.clientX; lpY = e.clientY;
+      lpT = setTimeout(function () { lpT = 0; lpDone = true; if (navigator.vibrate) try { navigator.vibrate(30); } catch (x) {} openMemo(id); }, 550);
+    });
+    st.addEventListener('pointermove', function (e) { if (lpT && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) lpClear(); });
+    st.addEventListener('pointerup', lpClear);
+    st.addEventListener('pointercancel', lpClear);
+    st.addEventListener('contextmenu', function (e) { if (e.target.closest('#vcard')) e.preventDefault(); });
+    st.addEventListener('click', function (e) { if (lpDone) { lpDone = false; e.stopPropagation(); e.preventDefault(); } }, true);
     st.addEventListener('touchend', function (e) {
       if (!on) return; on = false;
       var t = e.changedTouches[0], dy = t.clientY - sy, dx = t.clientX - sx;
@@ -3061,7 +3097,7 @@ dialog::backdrop { background: transparent; }
     if ($('tdlg').open) closeTest();
     NM = null;
     document.querySelectorAll('dialog[open]').forEach(function (d) { if (d.id !== 'ddlg') d.close(); });
-    if (searching) { searching = false; $('h-ms').hidden = true; $('h-mn').hidden = false; }
+    if (searching) closeSearch();
     tabScroll.mn = null; setTab('mn'); renderMn();
   }
   document.addEventListener('visibilitychange', function () {
