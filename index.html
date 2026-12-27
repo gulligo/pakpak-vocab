@@ -422,7 +422,7 @@ dialog::backdrop { background: transparent; }
     </button>
   </div>
   <div class="hrow" id="h-ms" hidden>
-    <input id="mq" class="search" type="search" placeholder="단어 찾기 (1·2권 전체)" autocomplete="off" autocapitalize="none">
+    <input id="mq" class="search" type="search" placeholder="단어 찾기 (모든 권)" autocomplete="off" autocapitalize="none">
     <button class="ic" id="sclose" type="button" aria-label="찾기 닫기" style="font-size:18px">&#10005;</button>
   </div>
   <div id="h-pl">
@@ -540,7 +540,7 @@ dialog::backdrop { background: transparent; }
     <button class="btn" id="ab-hard" type="button">⭐만</button>
     <button class="btn pri" id="ab-test" type="button">테스트</button>
   </div>
-  <div class="absearch"><input id="ab-q" type="search" placeholder="단어 또는 뜻으로 찾기" autocomplete="off" autocapitalize="none"></div>
+  <div class="absearch"><input id="ab-q" type="search" placeholder="단어·뜻·메모로 찾기" autocomplete="off" autocapitalize="none"></div>
   <div class="abwrap">
     <div class="mf" id="ab-list"></div>
     <div class="abidx" id="ab-idx"></div>
@@ -1025,7 +1025,7 @@ dialog::backdrop { background: transparent; }
     var listEl = $('mn-list'), em = $('mn-empty'), h = '', n = 0;
     if (searching) {
       var q = $('mq').value.trim().toLowerCase();
-      var found = q ? bookSort(words()).filter(function (x) { return (String(x.title || '') + '\n' + (x.memo || '')).toLowerCase().indexOf(q) >= 0; }) : [];
+      var found = q ? bookSort(words()).filter(function (x) { return (String(x.title || '') + '\n' + (x.mean || '') + '\n' + (x.memo || '')).toLowerCase().indexOf(q) >= 0; }) : [];
       if (found.length) h = '<div class="tgrid">' + found.map(function (x) { return tileHtml(x, true); }).join('') + '</div>';
       n = found.length;
       em.textContent = q ? '찾는 단어가 없습니다.' : '찾을 단어를 입력하세요. (모든 권에서 찾습니다)';
@@ -1789,7 +1789,7 @@ dialog::backdrop { background: transparent; }
     var list = abcWords(), h = '', cur = '', none = words().length - list.length;
     if (abHard) list = list.filter(function (x) { return HARD[x.id]; });
     var q = $('ab-q').value.trim().toLowerCase();
-    if (q) list = list.filter(function (x) { return (x.title.trim() + '\n' + (x.mean || '')).toLowerCase().indexOf(q) >= 0; });
+    if (q) list = list.filter(function (x) { return (x.title.trim() + '\n' + (x.mean || '') + '\n' + (x.memo || '')).toLowerCase().indexOf(q) >= 0; });
     $('ab-hard').classList.toggle('on', abHard);
     list.forEach(function (x) {
       var c = x.title.trim().charAt(0).toUpperCase();
