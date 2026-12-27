@@ -2144,14 +2144,19 @@ dialog::backdrop { background: transparent; }
       bot0 = st.scrollTop + st.clientHeight >= st.scrollHeight - 2;
     }, { passive: true });
     // 카드(단어 카드 · 그림 한 장)를 길게 누르면 메모 창
-    var lpT = 0, lpX = 0, lpY = 0, lpDone = false;
+    var lpT = 0, lpX = 0, lpY = 0, lpDone = false, lpN = 0, lpMulti = false;
     function lpClear() { clearTimeout(lpT); lpT = 0; }
+    // 손가락이 두 개 이상 닿으면(확대) 길게 누르기 취소 — 모든 손가락을 뗄 때까지 다시 시작하지 않음
+    st.addEventListener('touchstart', function (e) { lpN = e.touches.length; if (lpN > 1) { lpMulti = true; lpClear(); } }, { passive: true, capture: true });
+    st.addEventListener('touchend', function (e) { lpN = e.touches.length; if (!lpN) lpMulti = false; }, { passive: true, capture: true });
+    st.addEventListener('touchcancel', function (e) { lpN = e.touches.length; if (!lpN) lpMulti = false; }, { passive: true, capture: true });
     st.addEventListener('pointerdown', function (e) {
+      if (!e.isPrimary || lpMulti) { lpMulti = true; lpClear(); return; }
       lpDone = false; lpClear();
       if (!V || V.div || !e.target.closest('#vcard') || e.target.closest('button, input, textarea, a, .exsp')) return;
       var id = V.ids[V.i]; if (!id || !MN.get(id)) return;
       lpX = e.clientX; lpY = e.clientY;
-      lpT = setTimeout(function () { lpT = 0; lpDone = true; if (navigator.vibrate) try { navigator.vibrate(30); } catch (x) {} openMemo(id); }, 550);
+      lpT = setTimeout(function () { lpT = 0; if (lpMulti || lpN > 1) return; lpDone = true; if (navigator.vibrate) try { navigator.vibrate(30); } catch (x) {} openMemo(id); }, 550);
     });
     st.addEventListener('pointermove', function (e) { if (lpT && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) lpClear(); });
     st.addEventListener('pointerup', lpClear);
