@@ -1164,13 +1164,19 @@ dialog::backdrop { background: transparent; }
 
   // 짧게 누르면 카드, 길게 누르면 메모
   (function () {
-    var list = $('mn-list'), timer = 0, sx = 0, sy = 0, el = null, longDone = false;
+    var list = $('mn-list'), timer = 0, sx = 0, sy = 0, el = null, longDone = false, nT = 0, multi = false;
     function clear() { clearTimeout(timer); timer = 0; if (el) el.classList.remove('press'); }
+    // 손가락이 두 개 이상 닿으면(확대) 길게 누르기·카드 열기 취소 — 모든 손가락을 뗄 때까지
+    list.addEventListener('touchstart', function (e) { nT = e.touches.length; if (nT > 1) { multi = true; clear(); } }, { passive: true, capture: true });
+    function tEnd(e) { nT = e.touches.length; if (!nT) setTimeout(function () { if (!nT) multi = false; }, 400); }
+    list.addEventListener('touchend', tEnd, { passive: true, capture: true });
+    list.addEventListener('touchcancel', tEnd, { passive: true, capture: true });
     list.addEventListener('pointerdown', function (e) {
+      if (!e.isPrimary || multi) { multi = true; clear(); return; }
       var t = e.target.closest('.tile'); if (!t) return;
       el = t; longDone = false; sx = e.clientX; sy = e.clientY;
       t.classList.add('press');
-      timer = setTimeout(function () { timer = 0; longDone = true; t.classList.remove('press'); if (navigator.vibrate) try { navigator.vibrate(30); } catch (x) {} openMemo(t.dataset.id); }, 550);
+      timer = setTimeout(function () { timer = 0; if (multi || nT > 1) return; longDone = true; t.classList.remove('press'); if (navigator.vibrate) try { navigator.vibrate(30); } catch (x) {} openMemo(t.dataset.id); }, 550);
     });
     list.addEventListener('pointermove', function (e) { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) clear(); });
     list.addEventListener('pointerup', clear);
@@ -1187,6 +1193,7 @@ dialog::backdrop { background: transparent; }
       if (kb) { openKnown(Number(kb.dataset.known)); return; }
       var t = e.target.closest('.tile'); if (!t) return;
       if (longDone) { longDone = false; return; }
+      if (multi) return;
       if (searching) { SEEN[t.dataset.id] = (SEEN[t.dataset.id] || 0) + 1; lsSet('jg-seen', SEEN); setTimeout(renderMn, 300); var fx = MN.get(t.dataset.id); if (fx) toast(label(fx) + '에 있는 단어입니다'); }
       openCards(t.dataset.id);
     });
