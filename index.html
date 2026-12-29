@@ -142,6 +142,10 @@ dialog::backdrop { background: transparent; }
 }
 .edit input { font-size: 27px; font-weight: 600; margin-bottom: 6px; }
 .edit textarea { font-size: 17px; line-height: 1.6; min-height: 60vh; resize: none; overflow: hidden; }
+.rt { font-size: 27px; font-weight: 600; padding: 6px 0; margin-bottom: 6px; word-break: break-word; }
+.rb { font-size: 17px; line-height: 1.9; white-space: pre-wrap; word-break: break-word; }
+.rb [data-id], .rt [data-id] { cursor: pointer; }
+.rl { color: var(--accent); font-weight: 600; }
 .err { color: var(--danger); font-size: 13px; min-height: 16px; padding: 0 20px; }
 .toast {
   position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
@@ -506,6 +510,16 @@ dialog::backdrop { background: transparent; }
     <input id="f-title" placeholder="제목" autocomplete="off" autocapitalize="none">
     <textarea id="f-body" placeholder="메모 입력"></textarea>
   </div>
+</dialog>
+
+<!-- 팍팍 메모 읽기 (파란 단어를 누르면 연상 카드) -->
+<dialog id="rdlg">
+  <div class="bar">
+    <button class="icon" id="r-back" type="button" aria-label="닫기">&#8592;</button>
+    <span class="sp"></span>
+    <button class="icon" id="r-edit" type="button" aria-label="고치기">&#9998;</button>
+  </div>
+  <div class="edit" id="r-body"></div>
 </dialog>
 
 <!-- 페이지 · 카드 보기 -->
@@ -1104,7 +1118,7 @@ dialog::backdrop { background: transparent; }
       }
     }, 120);
   }, { passive: true });
-  MN.onchange = function () { renderMn(); if ($('vdlg').open) renderViewer(); if (tab === 'pak') render(); };
+  MN.onchange = function () { renderMn(); if ($('vdlg').open) renderViewer(); if (tab === 'pak') render(); renderReader(); };
 
   $('volbtn').addEventListener('click', function () { var vs = volsAll(), k = vs.indexOf(vol); vol = vs[(k + 1) % vs.length]; lsSet('jg-vol', vol); $('pills').scrollLeft = 0; pendingJump = true; renderMn(); });
   $('pills').addEventListener('click', function (e) {
@@ -1780,7 +1794,7 @@ dialog::backdrop { background: transparent; }
   $('kdlg').addEventListener('cancel', function (e) { e.preventDefault(); $('kdlg').close(); renderMn(); });
   function closeViewer() {
     var cur = V && V.ids && V.ids[V.i];
-    $('vdlg').close(); V = null; renderMn(); if ($('abdlg').open) renderAbc();
+    $('vdlg').close(); V = null; volBack(); renderMn(); renderReader(); if ($('abdlg').open) renderAbc();
     if (cur && !$('abdlg').open) focusTile(focusId || cur);
     focusId = null;
   }
@@ -2967,12 +2981,12 @@ dialog::backdrop { background: transparent; }
     var h = document.createElement('h3'); h.textContent = w.title; c.appendChild(h);
     var b = document.createElement('div'); b.className = 'body'; b.textContent = w.body; c.appendChild(b);
     var m = mnFind(w.title);
-    if (!m) { c.addEventListener('click', function () { openEditor(w); }); return c; }
+    if (!m) { c.addEventListener('click', function () { openReader(w); }); return c; }
     c.className = 'card lk';
     var bd = document.createElement('span'); bd.className = 'lkb'; bd.textContent = '연상'; c.appendChild(bd);
-    // 짧게 누르면 연상단어로, 길게 누르면 고치기
+    // 짧게 누르면 연상단어로, 길게 누르면 메모 열기
     var tm = 0, lp = false, sx = 0, sy = 0;
-    c.addEventListener('pointerdown', function (e) { lp = false; sx = e.clientX; sy = e.clientY; tm = setTimeout(function () { lp = true; openEditor(w); }, 600); });
+    c.addEventListener('pointerdown', function (e) { lp = false; sx = e.clientX; sy = e.clientY; tm = setTimeout(function () { lp = true; openReader(w); }, 600); });
     c.addEventListener('pointermove', function (e) { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) clearTimeout(tm); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { c.addEventListener(ev, function () { clearTimeout(tm); }); });
     c.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -2990,7 +3004,7 @@ dialog::backdrop { background: transparent; }
       emptyEl.textContent = words.length ? '검색 결과가 없습니다.' : '메모가 없습니다.\n오른쪽 아래 + 버튼으로 추가하세요.';
     } else { emptyEl.hidden = true; }
   }
-  PK.onchange = function () { render(); if (tab === 'mn') renderMn(); };
+  PK.onchange = function () { render(); if (tab === 'mn') renderMn(); renderReader(); };
   function goWord(x) {
     if (!x) return;
     if (vol !== volOf(x)) { vol = volOf(x); lsSet('jg-vol', vol); }
@@ -2998,6 +3012,60 @@ dialog::backdrop { background: transparent; }
     setTab('mn'); renderMn();
     focusTile(x.id);
   }
+
+  /* ===== 메모 읽기 — 연상단어에 있는 단어는 파란색, 누르면 그 연상 카드 ===== */
+  var RID = null, RVOL = null;
+  function mnMap() {
+    var m = {};
+    bookSort(words()).forEach(function (x) { var k = tkey(x.title); if (k && !m['$' + k]) m['$' + k] = x.id; });
+    return m;
+  }
+  // 한 줄에서 연상단어 찾기 (여러 낱말로 된 단어는 긴 것부터)
+  function linkLine(line, map) {
+    var re = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g, tk = [], m, h = '', at = 0, ids = {};
+    while ((m = re.exec(line))) tk.push([m.index, m.index + m[0].length]);
+    for (var i = 0; i < tk.length; i++) {
+      for (var j = Math.min(tk.length - 1, i + 4); j >= i; j--) {
+        var t = line.slice(tk[i][0], tk[j][1]), id = map['$' + tkey(t)];
+        if (!id) continue;
+        h += esc(line.slice(at, tk[i][0])) + '<span class="rl" data-id="' + esc(id) + '">' + esc(t) + '</span>';
+        at = tk[j][1]; ids[id] = 1; i = j;
+        break;
+      }
+    }
+    h += esc(line.slice(at));
+    // 파란 단어가 하나뿐인 줄은 뜻을 눌러도 넘어감
+    var k = Object.keys(ids);
+    return k.length === 1 ? '<span data-id="' + esc(k[0]) + '">' + h + '</span>' : h;
+  }
+  function openReader(w) {
+    RID = w.id;
+    $('rdlg').showModal();
+    renderReader();
+    $('r-body').scrollTop = 0;
+  }
+  function renderReader() {
+    if (!$('rdlg').open) return;
+    var w = PK.get(RID);
+    if (!w) { $('rdlg').close(); return; }
+    var map = mnMap(), el = $('r-body');
+    var h = '<div class="rt">' + linkLine(String(w.title || ''), map) + '</div><div class="rb">' +
+      String(w.body || '').split('\n').map(function (l) { return linkLine(l, map); }).join('\n') + '</div>';
+    if (el._h !== h) { el._h = h; el.innerHTML = h; }
+  }
+  // 카드를 보는 동안만 그 단어의 권으로 바꾸고, 닫으면 연상단어에서 보던 권·강으로 되돌림
+  function volBack() {
+    if (!RVOL) return;
+    vol = RVOL.vol; lastP = RVOL.lastP; lsSet('jg-lastp', lastP); RVOL = null;
+  }
+  $('r-body').addEventListener('click', function (e) {
+    var t = e.target.closest('[data-id]'), x = t && MN.get(t.dataset.id); if (!x) return;
+    RVOL = { vol: vol, lastP: Object.assign({}, lastP) };
+    vol = volOf(x);
+    openCards(x.id);
+  });
+  $('r-back').addEventListener('click', function () { $('rdlg').close(); });
+  $('r-edit').addEventListener('click', function () { var w = PK.get(RID); if (w) openEditor(w); });
 
   function grow() {
     var t = $('f-body');
@@ -3105,7 +3173,7 @@ dialog::backdrop { background: transparent; }
   var hiddenAt = 0;
   function goHome() {
     if (SQ.on || !au.paused) return;
-    if ($('vdlg').open) { $('vdlg').close(); V = null; }
+    if ($('vdlg').open) { $('vdlg').close(); V = null; volBack(); }
     if ($('tdlg').open) closeTest();
     NM = null;
     document.querySelectorAll('dialog[open]').forEach(function (d) { if (d.id !== 'ddlg') d.close(); });
