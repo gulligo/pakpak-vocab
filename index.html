@@ -1702,7 +1702,7 @@ dialog::backdrop { background: transparent; }
           if (V.mode === 'study' && k === 0 && !V.again[x.id]) { V.again[x.id] = true; V.ids.push(x.id); }
           renderMn();
           if (V.mode === 'study' || V.i < V.ids.length - 1) { V.i++; V.flip = false; renderViewer('down'); }
-          else { renderViewer(); toast('이 강의 마지막 단어입니다'); }
+          else { renderViewer(); toast(V.note ? '이 메모의 마지막 파란 단어입니다' : '이 강의 마지막 단어입니다'); }
         };
       });
     }
@@ -1740,7 +1740,7 @@ dialog::backdrop { background: transparent; }
     if (V.cross && n >= V.ids.length) { toast(vname(vol) + '의 마지막 단어입니다'); return; }
     if (n >= V.ids.length) {
       if (V.type === 'card' && V.mode === 'study') { V.i = n; renderViewer(); return; }
-      toast(V.type === 'page' ? '이 강의 마지막 쪽입니다' : '이 강의 마지막 단어입니다'); return;
+      toast(V.type === 'page' ? '이 강의 마지막 쪽입니다' : V.note ? '이 메모의 마지막 파란 단어입니다' : '이 강의 마지막 단어입니다'); return;
     }
     V.i = n; V.flip = false;
     renderViewer(step > 0 ? 'down' : 'up');
@@ -1795,7 +1795,7 @@ dialog::backdrop { background: transparent; }
   $('kdlg').addEventListener('cancel', function (e) { e.preventDefault(); $('kdlg').close(); renderMn(); });
   function closeViewer() {
     var cur = V && V.ids && V.ids[V.i];
-    $('vdlg').close(); V = null; volBack(); renderMn(); renderReader(); if ($('abdlg').open) renderAbc();
+    $('vdlg').close(); V = null; renderMn(); renderReader(); if ($('abdlg').open) renderAbc();
     if (cur && !$('abdlg').open) focusTile(focusId || cur);
     focusId = null;
   }
@@ -3015,7 +3015,7 @@ dialog::backdrop { background: transparent; }
   }
 
   /* ===== 메모 읽기 — 파란색: 연상 카드가 있는 단어, 초록색: 다른 카드의 메모에 적힌 단어 ===== */
-  var RID = null, RVOL = null;
+  var RID = null;
   function mnMap() {
     var m = {};
     var ws = bookSort(words());
@@ -3072,16 +3072,20 @@ dialog::backdrop { background: transparent; }
       String(w.body || '').split('\n').map(function (l) { return linkLine(l, map); }).join('\n') + '</div>';
     if (el._h !== h) { el._h = h; el.innerHTML = h; }
   }
-  // 카드를 보는 동안만 그 단어의 권으로 바꾸고, 닫으면 연상단어에서 보던 권·강으로 되돌림
-  function volBack() {
-    if (!RVOL) return;
-    vol = RVOL.vol; lastP = RVOL.lastP; lsSet('jg-lastp', lastP); RVOL = null;
-  }
+  // 단어를 누르면 그 카드부터, 위아래로 넘기면 이 메모의 파란 단어 카드만 적힌 순서대로. 큰 제목을 누르면 첫 파란 단어부터
   $('r-body').addEventListener('click', function (e) {
-    var t = e.target.closest('[data-id]'), x = t && MN.get(t.dataset.id); if (!x) return;
-    RVOL = { vol: vol, lastP: Object.assign({}, lastP) };
-    vol = volOf(x);
-    openCards(x.id);
+    var blue = [];
+    $('r-body').querySelectorAll('.rl:not(.mm)').forEach(function (b) { if (blue.indexOf(b.dataset.id) < 0) blue.push(b.dataset.id); });
+    var t = e.target.closest('[data-id]'), id = t ? t.dataset.id : e.target.closest('.rt') ? blue[0] : null;
+    if (!id || !MN.get(id)) return;
+    // 초록 단어의 카드가 파란 단어 목록에 없으면 누른 자리에 끼워 넣음
+    if (blue.indexOf(id) < 0) {
+      var at = 0;
+      $('r-body').querySelectorAll('.rl:not(.mm)').forEach(function (b) { if (b.compareDocumentPosition(t) & 4) at = Math.max(at, blue.indexOf(b.dataset.id) + 1); });
+      blue.splice(at, 0, id);
+    }
+    V = { type: 'card', mode: 'browse', ids: blue, i: blue.indexOf(id), again: {}, note: true };
+    $('vdlg').showModal(); renderViewer();
   });
   $('r-back').addEventListener('click', function () { $('rdlg').close(); });
   $('r-edit').addEventListener('click', function () { var w = PK.get(RID); if (w) openEditor(w); });
@@ -3192,7 +3196,7 @@ dialog::backdrop { background: transparent; }
   var hiddenAt = 0;
   function goHome() {
     if (SQ.on || !au.paused) return;
-    if ($('vdlg').open) { $('vdlg').close(); V = null; volBack(); }
+    if ($('vdlg').open) { $('vdlg').close(); V = null; }
     if ($('tdlg').open) closeTest();
     NM = null;
     document.querySelectorAll('dialog[open]').forEach(function (d) { if (d.id !== 'ddlg') d.close(); });
