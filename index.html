@@ -142,11 +142,6 @@ dialog::backdrop { background: transparent; }
 }
 .edit input { font-size: 27px; font-weight: 600; margin-bottom: 6px; }
 .edit textarea { font-size: 17px; line-height: 1.6; min-height: 60vh; resize: none; overflow: hidden; }
-.rt { font-size: 27px; font-weight: 600; padding: 6px 0; margin-bottom: 6px; word-break: break-word; }
-.rb { font-size: 17px; line-height: 1.9; white-space: pre-wrap; word-break: break-word; }
-.rb [data-id], .rt [data-id] { cursor: pointer; }
-.rl { color: var(--accent); font-weight: 600; }
-.rl.mm { color: var(--ok); }
 .err { color: var(--danger); font-size: 13px; min-height: 16px; padding: 0 20px; }
 .toast {
   position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
@@ -279,7 +274,9 @@ dialog::backdrop { background: transparent; }
   -webkit-touch-callout: none; -webkit-user-select: none; user-select: none;
 }
 .tile img { display: block; width: 100%; height: auto; pointer-events: none; -webkit-touch-callout: none; }
-.tile .nm { display: block; padding: 24px 6px; font-size: 15px; font-weight: 600; text-align: center; }
+.tile .nm { display: block; padding: 24px 6px; font-size: 17px; font-weight: 700; text-align: center; word-break: break-word; }
+.tile .nm small { display: block; margin-top: 6px; font-size: 12px; font-weight: 400; color: var(--muted, #888); }
+#tx-in { width: 100%; min-height: 260px; font-size: 14px; line-height: 1.5; }
 .tile.wide { grid-column: 1 / -1; }
 .tile.memo { border: 2px solid var(--warn); }
 .tile .mk { position: absolute; right: 4px; top: 4px; background: var(--warn); color: #fff; border-radius: 10px; font-size: 12px; padding: 2px 6px; line-height: 1.3; }
@@ -479,6 +476,7 @@ dialog::backdrop { background: transparent; }
       <div><label>권 순서</label><input id="s-vord" type="number" inputmode="numeric" min="1"></div>
     </div>
     <button class="big a" id="s-page" type="button">📄 페이지 사진으로 단어 추가</button>
+    <button class="big b" id="s-text" type="button">✏️ 글로 단어 추가 (사진 없이)</button>
     <button class="big b" id="s-mp3" type="button">🎵 이 강 mp3 올리기 / 바꾸기</button>
     <label class="dchk"><input type="checkbox" id="s-main"> 이 폰이 메인 폰 <small>(메인 폰에서 지우면 모든 폰에서 지워짐 · 메인이 아닌 폰에서 지우면 그 폰에서만 숨김)</small></label>
     <label class="dchk"><input type="checkbox" id="s-daily"> 앱을 열면 오늘의 단어 먼저 보기 <small>(⭐ 어려운 단어 · 1시간에 한 번 · 이 폰만)</small></label>
@@ -511,16 +509,6 @@ dialog::backdrop { background: transparent; }
     <input id="f-title" placeholder="제목" autocomplete="off" autocapitalize="none">
     <textarea id="f-body" placeholder="메모 입력"></textarea>
   </div>
-</dialog>
-
-<!-- 팍팍 메모 읽기 (파란 단어를 누르면 연상 카드) -->
-<dialog id="rdlg">
-  <div class="bar">
-    <button class="icon" id="r-back" type="button" aria-label="닫기">&#8592;</button>
-    <span class="sp"></span>
-    <button class="icon" id="r-edit" type="button" aria-label="고치기">&#9998;</button>
-  </div>
-  <div class="edit" id="r-body"></div>
 </dialog>
 
 <!-- 페이지 · 카드 보기 -->
@@ -634,6 +622,22 @@ dialog::backdrop { background: transparent; }
 </dialog>
 
 <!-- 단어 고치기 -->
+<!-- 글로 단어 추가 (사진 없이) -->
+<dialog id="txdlg">
+  <div class="bar">
+    <button class="icon" id="tx-back" type="button" aria-label="닫기">&#8592;</button>
+    <span class="tt" id="tx-title">글로 단어 추가</span>
+    <span class="sp"></span>
+    <button class="btn pri" id="tx-save" type="button">넣기</button>
+  </div>
+  <div class="err" id="tx-err"></div>
+  <div class="mf">
+    <div class="c-mut" style="font-size:13px;line-height:1.55;margin-bottom:8px">한 줄에 하나씩 붙여 넣으세요.<br>· <b>account for 설명하다, 차지하다</b> — 앞의 영어가 단어(숙어), 처음 나오는 한글부터 뜻<br>· 연상 목록 그대로도 됩니다: <b>1. **어카운트 포 account for** (설명하다): 연상…</b> — 단어·뜻·연상(메모)까지 들어갑니다</div>
+    <textarea id="tx-in" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+    <div class="c-mut" id="tx-cnt" style="font-size:13px;margin-top:6px"></div>
+  </div>
+</dialog>
+
 <dialog id="edlg">
   <div class="bar">
     <button class="icon" id="e-back" type="button" aria-label="닫기">&#8592;</button>
@@ -645,6 +649,8 @@ dialog::backdrop { background: transparent; }
   <div class="err" id="e-err"></div>
   <div class="mf">
     <img class="vword-img" id="e-img" alt="" hidden>
+    <button class="btn" id="e-photo" type="button" style="margin:4px 0 8px">📷 사진 붙이기</button>
+    <input type="file" id="e-pfile" accept="image/*" hidden>
     <label>단어</label>
     <input id="f-word" autocomplete="off" autocapitalize="none">
     <label>뜻</label>
@@ -1018,7 +1024,7 @@ dialog::backdrop { background: transparent; }
     var rd = !inSearch && SQ && SQ.on && SQ.src !== 'test' && SQ.ids[SQ.i] === x.id;
     var wide = x.sw && x.sh && x.sw / x.sh > 2.5;
     return '<button class="tile' + (wide ? ' wide' : '') + (memo ? ' memo' : '') + (seen ? ' seen' : '') + (rd ? ' reading' : '') + '" data-id="' + esc(x.id) + '" type="button">' +
-      (x.photo ? '<img loading="lazy" draggable="false" alt="' + esc(x.title || '') + '"' + ar + ' src="' + esc(photoUrl(x)) + '">' : '<span class="nm">' + esc(x.title || '') + '</span>') +
+      (x.photo ? '<img loading="lazy" draggable="false" alt="' + esc(x.title || '') + '"' + ar + ' src="' + esc(photoUrl(x)) + '">' : '<span class="nm">' + esc(x.title || '') + (x.mean ? '<small>' + esc(x.mean) + '</small>' : '') + '</span>') +
       (PKSET[tkey(x.title)] ? '<span class="pk">팍</span>' : '') + (memo ? '<span class="mk">📝</span>' : '') + (seen ? '<span class="sk">찾아봄 ' + SEEN[x.id] + '번</span>' : '') + (inSearch ? '<span class="loc">' + esc(label(x)) + '</span>' : '') + '</button>';
   }
   function studyBtn(v, p) {
@@ -1119,7 +1125,7 @@ dialog::backdrop { background: transparent; }
       }
     }, 120);
   }, { passive: true });
-  MN.onchange = function () { renderMn(); if ($('vdlg').open) renderViewer(); if (tab === 'pak') render(); renderReader(); };
+  MN.onchange = function () { renderMn(); if ($('vdlg').open) renderViewer(); if (tab === 'pak') render(); };
 
   $('volbtn').addEventListener('click', function () { var vs = volsAll(), k = vs.indexOf(vol); vol = vs[(k + 1) % vs.length]; lsSet('jg-vol', vol); $('pills').scrollLeft = 0; pendingJump = true; renderMn(); });
   $('pills').addEventListener('click', function (e) {
@@ -1359,6 +1365,106 @@ dialog::backdrop { background: transparent; }
   function needPart() { if (target.part) return false; toast('강 번호를 입력해 주세요'); $('s-part').focus(); return true; }
   $('s-page').addEventListener('click', function () { readSheet(); if (needPart()) return; closeSheet(); $('pfile').value = ''; $('pfile').click(); });
   $('s-mp3').addEventListener('click', function () { readSheet(); if (needPart()) return; closeSheet(); $('afile').value = ''; $('afile').click(); });
+
+  /* ================= 글로 단어 추가 (사진 없이) ================= */
+  var TV = null;
+  $('s-text').addEventListener('click', function () {
+    readSheet(); if (needPart()) return; closeSheet();
+    TV = { vol: target.vol, part: target.part };
+    $('tx-title').textContent = vname(TV.vol) + ' ' + TV.part + '강에 글로 추가';
+    $('tx-in').value = ''; $('tx-err').textContent = ''; $('tx-cnt').textContent = '';
+    $('tx-save').disabled = false;
+    $('txdlg').showModal();
+  });
+  $('tx-back').addEventListener('click', function () { $('txdlg').close(); });
+  function cleanTitle(t) {
+    return String(t || '').replace(/\*\*/g, '').replace(/\s*\/\s*/g, ', ').replace(/~\s*ing\b/gi, 'doing').replace(/\s+/g, ' ').replace(/^[\s.,:;|\-–—]+|[\s.,:;|\-–—(]+$/g, '').trim();
+  }
+  function parseTextLines(txt) {
+    var out = [], last = null;
+    String(txt || '').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.replace(/\u00a0/g, ' ').trim();
+      if (!line || /^#/.test(line)) return;
+      // 연상 목록 형식: 1. **발음 word** (뜻): 연상
+      var m = line.match(/^\d+\s*[.)]\s*\*\*(.+?)\*\*\s*\(([^)]*)\)\s*:?\s*(.*)$/);
+      if (m) {
+        var toks = m[1].trim().split(/\s+/), k = -1;
+        for (var i = 0; i < toks.length; i++) if (/^[A-Za-z][A-Za-z'’-]+$/.test(toks[i])) { k = i; break; }
+        var title = k >= 0 ? cleanTitle(toks.slice(k).join(' ')) : '';
+        if (!title || !/[A-Za-z]/.test(title)) { last = null; return; }
+        last = { title: title, mean: m[2].trim(), memo: m[3].replace(/\*\*/g, '').trim() };
+        out.push(last); return;
+      }
+      // 연상 아래 줄 (- 짝: …) 은 앞 단어 메모에 덧붙임
+      if (/^[-•·]/.test(line)) { if (last) last.memo = (last.memo ? last.memo + '\n' : '') + line.replace(/^[-•·]\s*/, '').replace(/\*\*/g, ''); return; }
+      // 간단 형식: 영어 + 한글 뜻  (| 또는 탭으로 나눠도 됨)
+      line = line.replace(/^\d+\s*[.)]\s*/, '').replace(/\*\*/g, '');
+      var en, ko, sp = line.match(/^(.*?)\s*(?:\||\t)\s*(.*)$/);
+      if (sp) { en = sp[1]; ko = sp[2]; }
+      else { var h = line.search(/[\u3131-\u318E\uAC00-\uD7A3]/), pi = line.indexOf('('); if (pi >= 0 && (h < 0 || pi < h)) h = pi; if (h < 0) { en = line; ko = ''; } else { en = line.slice(0, h); ko = line.slice(h); } }
+      en = cleanTitle(en);
+      if (!en || !/[A-Za-z]/.test(en)) { last = null; return; }
+      ko = ko.replace(/^[\s(:=\-–—]+/, '').replace(/\)\s*$/, '').trim();
+      last = { title: en, mean: ko, memo: '' };
+      out.push(last);
+    });
+    return out;
+  }
+  $('tx-in').addEventListener('input', function () {
+    var n = parseTextLines($('tx-in').value).length;
+    $('tx-cnt').textContent = n ? n + '개를 넣을 수 있습니다' : '';
+  });
+  $('tx-save').addEventListener('click', async function () {
+    if (!TV) return;
+    var list = parseTextLines($('tx-in').value);
+    if (!list.length) { $('tx-err').textContent = '넣을 단어가 없습니다. "account for 설명하다"처럼 영어와 뜻을 한 줄에 적어 주세요.'; return; }
+    var ex = words().filter(function (x) { return volOf(x) === TV.vol && x.part === TV.part; });
+    var have = {}; ex.forEach(function (x) { have[String(x.title || '').trim().toLowerCase()] = true; });
+    var base = ex.reduce(function (mx, x) { return Math.max(mx, skOf(x)); }, 0), now = Date.now(), items = [], skip = 0;
+    list.forEach(function (w) {
+      var key = w.title.toLowerCase();
+      if (have[key]) { skip++; return; }
+      have[key] = true;
+      var it = { id: newId('w'), kind: 'word', vol: TV.vol, part: TV.part, title: w.title, mean: w.mean, sk: base + (items.length + 1) * 10, created: now + items.length };
+      if (w.memo) it.memo = w.memo;
+      items.push(it);
+    });
+    if (!items.length) { $('tx-err').textContent = '모두 이 강에 이미 있는 단어입니다.'; return; }
+    $('tx-save').disabled = true;
+    var v = TV.vol, p = TV.part;
+    $('txdlg').close();
+    vol = v; lsSet('jg-vol', vol); setSel(p); pendingJump = true;
+    await MN.putMany(items);
+    toast(vname(v) + ' ' + p + '강에 ' + items.length + '개를 넣었습니다' + (skip ? ' (이미 있는 ' + skip + '개는 뺐습니다)' : ''));
+  });
+
+  /* ================= 단어에 사진 붙이기 / 바꾸기 ================= */
+  $('e-photo').addEventListener('click', function () { $('e-pfile').value = ''; $('e-pfile').click(); });
+  $('e-pfile').addEventListener('change', function () {
+    var f = $('e-pfile').files && $('e-pfile').files[0], id = EW && EW.id;
+    if (!f || !id) return;
+    var url = URL.createObjectURL(f), img = new Image();
+    img.onload = async function () {
+      var c = document.createElement('canvas'), sc = Math.min(1, 1100 / Math.max(img.naturalWidth, img.naturalHeight));
+      c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      $('e-photo').disabled = true; $('e-photo').textContent = '올리는 중…';
+      try {
+        var b = await toBlob(c, 1100); if (!b) throw new Error('blank');
+        await upload(id, b, 'image/jpeg');
+        var w = MN.get(id); if (!w) return;
+        var nw = Object.assign({}, w, { photo: true, pv: (w.pv || 0) + 1, sw: c.width, sh: c.height });
+        await MN.put(nw);
+        $('e-img').src = photoUrl(nw); $('e-img').hidden = false;
+        $('e-photo').textContent = '📷 사진 바꾸기';
+        toast('사진을 붙였습니다');
+      } catch (e) { toast('사진을 올리지 못했습니다. 인터넷 연결을 확인해 주세요'); $('e-photo').textContent = '📷 사진 붙이기'; }
+      $('e-photo').disabled = false;
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); toast('사진을 열지 못했습니다'); };
+    img.src = url;
+  });
   $('afile').addEventListener('change', async function () {
     var f = $('afile').files && $('afile').files[0];
     if (!f) return;
@@ -1660,9 +1766,9 @@ dialog::backdrop { background: transparent; }
         return;
       }
       stage.innerHTML = '<div class="vcard' + anim + '" id="vcard">' +
-        (x.photo ? '<img class="vword-img" alt="" src="' + esc(photoUrl(x)) + '">' : '') +
+        (x.photo ? '<img class="vword-img" alt="" src="' + esc(photoUrl(x)) + '">' : '<div class="vfw" style="text-align:center;padding:36px 8px 28px">' + esc(x.title || '') + '</div>') +
         (String(x.memo || '').trim() ? '<div class="vmemo" id="v-memo"><b>📝 메모</b>\n' + esc(x.memo) + '</div>' : '') +
-        '<div class="vpron" style="justify-content:space-between"><span class="vword" style="font-size:26px;color:var(--text)">' + esc(x.title || '') + '</span>' +
+        '<div class="vpron" style="justify-content:space-between"><span class="vword" style="font-size:26px;color:var(--text)">' + (x.photo ? esc(x.title || '') : '') + '</span>' +
         '<span style="display:flex;gap:6px"><button class="star' + (HARD[x.id] ? ' on' : '') + '" id="v-star" type="button">' + (HARD[x.id] ? '★ 어려움' : '☆ 어려움') + '</button>' +
         '<button class="say mic" id="v-mic" type="button">🎤</button>' +
         '<button class="say" id="v-say" type="button"><img class="sicon" src="sing.png" alt="">발음</button></span></div>' +
@@ -1702,7 +1808,7 @@ dialog::backdrop { background: transparent; }
           if (V.mode === 'study' && k === 0 && !V.again[x.id]) { V.again[x.id] = true; V.ids.push(x.id); }
           renderMn();
           if (V.mode === 'study' || V.i < V.ids.length - 1) { V.i++; V.flip = false; renderViewer('down'); }
-          else { renderViewer(); toast(V.note ? '이 메모의 마지막 파란 단어입니다' : '이 강의 마지막 단어입니다'); }
+          else { renderViewer(); toast('이 강의 마지막 단어입니다'); }
         };
       });
     }
@@ -1740,7 +1846,7 @@ dialog::backdrop { background: transparent; }
     if (V.cross && n >= V.ids.length) { toast(vname(vol) + '의 마지막 단어입니다'); return; }
     if (n >= V.ids.length) {
       if (V.type === 'card' && V.mode === 'study') { V.i = n; renderViewer(); return; }
-      toast(V.type === 'page' ? '이 강의 마지막 쪽입니다' : V.note ? '이 메모의 마지막 파란 단어입니다' : '이 강의 마지막 단어입니다'); return;
+      toast(V.type === 'page' ? '이 강의 마지막 쪽입니다' : '이 강의 마지막 단어입니다'); return;
     }
     V.i = n; V.flip = false;
     renderViewer(step > 0 ? 'down' : 'up');
@@ -1795,7 +1901,7 @@ dialog::backdrop { background: transparent; }
   $('kdlg').addEventListener('cancel', function (e) { e.preventDefault(); $('kdlg').close(); renderMn(); });
   function closeViewer() {
     var cur = V && V.ids && V.ids[V.i];
-    $('vdlg').close(); V = null; renderMn(); renderReader(); if ($('abdlg').open) renderAbc();
+    $('vdlg').close(); V = null; renderMn(); if ($('abdlg').open) renderAbc();
     if (cur && !$('abdlg').open) focusTile(focusId || cur);
     focusId = null;
   }
@@ -2370,6 +2476,8 @@ dialog::backdrop { background: transparent; }
     $('e-del').textContent = '삭제';
     var img = $('e-img');
     if (w.photo) { img.src = photoUrl(w); img.hidden = false; } else img.hidden = true;
+    $('e-photo').textContent = w.photo ? '📷 사진 바꾸기' : '📷 사진 붙이기';
+    $('e-photo').disabled = false;
     $('edlg').showModal();
   }
   $('e-back').addEventListener('click', function () { $('edlg').close(); if (EW) afterEdit(EW.id); });
@@ -2982,12 +3090,12 @@ dialog::backdrop { background: transparent; }
     var h = document.createElement('h3'); h.textContent = w.title; c.appendChild(h);
     var b = document.createElement('div'); b.className = 'body'; b.textContent = w.body; c.appendChild(b);
     var m = mnFind(w.title);
-    if (!m) { c.addEventListener('click', function () { openReader(w); }); return c; }
+    if (!m) { c.addEventListener('click', function () { openEditor(w); }); return c; }
     c.className = 'card lk';
     var bd = document.createElement('span'); bd.className = 'lkb'; bd.textContent = '연상'; c.appendChild(bd);
-    // 짧게 누르면 연상단어로, 길게 누르면 메모 열기
+    // 짧게 누르면 연상단어로, 길게 누르면 고치기
     var tm = 0, lp = false, sx = 0, sy = 0;
-    c.addEventListener('pointerdown', function (e) { lp = false; sx = e.clientX; sy = e.clientY; tm = setTimeout(function () { lp = true; openReader(w); }, 600); });
+    c.addEventListener('pointerdown', function (e) { lp = false; sx = e.clientX; sy = e.clientY; tm = setTimeout(function () { lp = true; openEditor(w); }, 600); });
     c.addEventListener('pointermove', function (e) { if (Math.abs(e.clientX - sx) > 10 || Math.abs(e.clientY - sy) > 10) clearTimeout(tm); });
     ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { c.addEventListener(ev, function () { clearTimeout(tm); }); });
     c.addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -3005,7 +3113,7 @@ dialog::backdrop { background: transparent; }
       emptyEl.textContent = words.length ? '검색 결과가 없습니다.' : '메모가 없습니다.\n오른쪽 아래 + 버튼으로 추가하세요.';
     } else { emptyEl.hidden = true; }
   }
-  PK.onchange = function () { render(); if (tab === 'mn') renderMn(); renderReader(); };
+  PK.onchange = function () { render(); if (tab === 'mn') renderMn(); };
   function goWord(x) {
     if (!x) return;
     if (vol !== volOf(x)) { vol = volOf(x); lsSet('jg-vol', vol); }
@@ -3013,82 +3121,6 @@ dialog::backdrop { background: transparent; }
     setTab('mn'); renderMn();
     focusTile(x.id);
   }
-
-  /* ===== 메모 읽기 — 파란색: 연상 카드가 있는 단어, 초록색: 다른 카드의 메모에 적힌 단어 ===== */
-  var RID = null;
-  function mnMap() {
-    var m = {};
-    var ws = bookSort(words());
-    ws.forEach(function (x) { var k = tkey(x.title); if (k && !m['$' + k]) m['$' + k] = { id: x.id }; });
-    ws.forEach(function (x) { memoWords(x.memo).forEach(function (t) { var k = tkey(t); if (k && !m['$' + k]) m['$' + k] = { id: x.id, mm: true }; }); });
-    return m;
-  }
-  // 카드 메모에서 외울 단어만 고름: "단어 : 뜻", "단어, 단어 : 뜻", "단어 뜻", 단어만 적은 줄 (예문 속 단어는 뺌)
-  function memoWords(memo) {
-    var out = [], W = "[A-Za-z]+(?:['’-][A-Za-z]+)*", P = W + '(?: ' + W + '){0,3}', B = '\\s*(?:\\[[^\\]]*\\]|\\([^)]*\\))?\\s*';
-    String(memo || '').split('\n').forEach(function (l) {
-      var re = new RegExp('(' + P + '(?:\\s*[,/]\\s*' + P + ')*)' + B + '[:：=]', 'g'), m, hit = false;
-      while ((m = re.exec(l))) {
-        if (/[A-Za-z'’,-]\s*$/.test(l.slice(0, m.index))) continue;
-        hit = true;
-        m[1].split(/[,/]/).forEach(function (t) { out.push(t.trim()); });
-      }
-      if (hit) return;
-      m = l.match(new RegExp('^[^A-Za-z가-힣]*(' + W + ')' + B + '(?:[-–—→]\\s*)?(?:[가-힣~]|$)'));
-      if (m) out.push(m[1]);
-    });
-    return out;
-  }
-  // 한 줄에서 연상단어 찾기 (여러 낱말로 된 단어는 긴 것부터)
-  function linkLine(line, map) {
-    var re = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g, tk = [], m, h = '', at = 0, ids = {};
-    while ((m = re.exec(line))) tk.push([m.index, m.index + m[0].length]);
-    for (var i = 0; i < tk.length; i++) {
-      for (var j = Math.min(tk.length - 1, i + 4); j >= i; j--) {
-        var t = line.slice(tk[i][0], tk[j][1]), hit = map['$' + tkey(t)], id = hit && hit.id;
-        if (!id) continue;
-        h += esc(line.slice(at, tk[i][0])) + '<span class="rl' + (hit.mm ? ' mm' : '') + '" data-id="' + esc(id) + '">' + esc(t) + '</span>';
-        at = tk[j][1]; ids[id] = 1; i = j;
-        break;
-      }
-    }
-    h += esc(line.slice(at));
-    // 파란 단어가 하나뿐인 줄은 뜻을 눌러도 넘어감
-    var k = Object.keys(ids);
-    return k.length === 1 ? '<span data-id="' + esc(k[0]) + '">' + h + '</span>' : h;
-  }
-  function openReader(w) {
-    RID = w.id;
-    $('rdlg').showModal();
-    renderReader();
-    $('r-body').scrollTop = 0;
-  }
-  function renderReader() {
-    if (!$('rdlg').open) return;
-    var w = PK.get(RID);
-    if (!w) { $('rdlg').close(); return; }
-    var map = mnMap(), el = $('r-body');
-    var h = '<div class="rt">' + linkLine(String(w.title || ''), map) + '</div><div class="rb">' +
-      String(w.body || '').split('\n').map(function (l) { return linkLine(l, map); }).join('\n') + '</div>';
-    if (el._h !== h) { el._h = h; el.innerHTML = h; }
-  }
-  // 단어를 누르면 그 카드부터, 위아래로 넘기면 이 메모의 파란 단어 카드만 적힌 순서대로. 큰 제목을 누르면 첫 파란 단어부터
-  $('r-body').addEventListener('click', function (e) {
-    var blue = [];
-    $('r-body').querySelectorAll('.rl:not(.mm)').forEach(function (b) { if (blue.indexOf(b.dataset.id) < 0) blue.push(b.dataset.id); });
-    var t = e.target.closest('[data-id]'), id = t ? t.dataset.id : e.target.closest('.rt') ? blue[0] : null;
-    if (!id || !MN.get(id)) return;
-    // 초록 단어의 카드가 파란 단어 목록에 없으면 누른 자리에 끼워 넣음
-    if (blue.indexOf(id) < 0) {
-      var at = 0;
-      $('r-body').querySelectorAll('.rl:not(.mm)').forEach(function (b) { if (b.compareDocumentPosition(t) & 4) at = Math.max(at, blue.indexOf(b.dataset.id) + 1); });
-      blue.splice(at, 0, id);
-    }
-    V = { type: 'card', mode: 'browse', ids: blue, i: blue.indexOf(id), again: {}, note: true };
-    $('vdlg').showModal(); renderViewer();
-  });
-  $('r-back').addEventListener('click', function () { $('rdlg').close(); });
-  $('r-edit').addEventListener('click', function () { var w = PK.get(RID); if (w) openEditor(w); });
 
   function grow() {
     var t = $('f-body');
