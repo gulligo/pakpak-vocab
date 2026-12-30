@@ -632,7 +632,7 @@ dialog::backdrop { background: transparent; }
   </div>
   <div class="err" id="tx-err"></div>
   <div class="mf">
-    <div class="c-mut" style="font-size:13px;line-height:1.55;margin-bottom:8px">한 줄에 하나씩 붙여 넣으세요.<br>· <b>account for 설명하다, 차지하다</b> — 앞의 영어가 단어(숙어), 처음 나오는 한글부터 뜻<br>· 연상 목록 그대로도 됩니다: <b>1. **어카운트 포 account for** (설명하다): 연상…</b> — 단어·뜻·연상(메모)까지 들어갑니다</div>
+    <div class="c-mut" style="font-size:13px;line-height:1.55;margin-bottom:8px">한 줄에 하나씩 붙여 넣으세요.<br>· <b>account for 설명하다, 차지하다</b> — 앞의 영어가 단어(숙어), 처음 나오는 한글부터 뜻<br>· 연상 목록 그대로도 됩니다: <b>1. 어카운트 포 account for (설명하다): 연상…</b> — 단어·뜻·연상(메모)까지 들어갑니다<br>· 예문도 같이 붙여 넣으면 됩니다: <b>account for | 영어 예문 | 해석</b> — 그 단어의 예문 칸으로 들어갑니다</div>
     <textarea id="tx-in" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
     <div class="c-mut" id="tx-cnt" style="font-size:13px;margin-top:6px"></div>
   </div>
@@ -1381,10 +1381,17 @@ dialog::backdrop { background: transparent; }
     return String(t || '').replace(/\*\*/g, '').replace(/\s*\/\s*/g, ', ').replace(/~\s*ing\b/gi, 'doing').replace(/\s+/g, ' ').replace(/^[\s.,:;|\-–—]+|[\s.,:;|\-–—(]+$/g, '').trim();
   }
   function parseTextLines(txt) {
-    var out = [], last = null;
+    var out = [], exs = [], last = null;
     String(txt || '').split(/\r?\n/).forEach(function (raw) {
       var line = raw.replace(/\u00a0/g, ' ').trim();
       if (!line || /^#/.test(line)) return;
+      // 예문 형식: 단어 | 영어 예문 | 해석  → 그 단어의 예문 칸으로
+      var ps = line.split(/\s*\|\s*/);
+      if (ps.length >= 3) {
+        var et = cleanTitle(ps[0].replace(/^\d+\s*[.)]\s*/, ''));
+        if (et && /[A-Za-z]/.test(et) && ps[1]) exs.push({ title: et, ex: ps[1].trim(), exk: ps.slice(2).join(' | ').trim() });
+        last = null; return;
+      }
       // 연상 목록 형식: 1. **발음 word** (뜻): 연상
       var m = line.match(/^\d+\s*[.)]\s*\*\*(.+?)\*\*\s*\(([^)]*)\)\s*:?\s*(.*)$/) ||
               line.replace(/\*\*/g, '').match(/^\d+\s*[.)]\s*([^(]*?[\u3131-\u318E\uAC00-\uD7A3][^(]*?[A-Za-z][^(]*?)\s*\(([^)]*)\)\s*:?\s*(.*)$/);
@@ -1409,34 +1416,58 @@ dialog::backdrop { background: transparent; }
       last = { title: en, mean: ko, memo: '' };
       out.push(last);
     });
-    return out;
+    return { words: out, exs: exs };
   }
   $('tx-in').addEventListener('input', function () {
-    var n = parseTextLines($('tx-in').value).length;
-    $('tx-cnt').textContent = n ? n + '개를 넣을 수 있습니다' : '';
+    var r = parseTextLines($('tx-in').value), a = [];
+    if (r.words.length) a.push('단어 ' + r.words.length + '개');
+    if (r.exs.length) a.push('예문 ' + r.exs.length + '개');
+    $('tx-cnt').textContent = a.length ? a.join(' · ') + '를 넣을 수 있습니다' : '';
   });
   $('tx-save').addEventListener('click', async function () {
     if (!TV) return;
-    var list = parseTextLines($('tx-in').value);
-    if (!list.length) { $('tx-err').textContent = '넣을 단어가 없습니다. "account for 설명하다"처럼 영어와 뜻을 한 줄에 적어 주세요.'; return; }
+    var pr = parseTextLines($('tx-in').value), list = pr.words;
+    if (!list.length && !pr.exs.length) { $('tx-err').textContent = '넣을 단어가 없습니다. "account for 설명하다"처럼 영어와 뜻을 한 줄에 적어 주세요.'; return; }
     var ex = words().filter(function (x) { return volOf(x) === TV.vol && x.part === TV.part; });
-    var have = {}; ex.forEach(function (x) { have[String(x.title || '').trim().toLowerCase()] = true; });
-    var base = ex.reduce(function (mx, x) { return Math.max(mx, skOf(x)); }, 0), now = Date.now(), items = [], skip = 0;
+    var have = {}; ex.forEach(function (x) { have[String(x.title || '').trim().toLowerCase()] = x; });
+    var base = ex.reduce(function (mx, x) { return Math.max(mx, skOf(x)); }, 0), now = Date.now(), items = [], skip = 0, upd = {};
     list.forEach(function (w) {
-      var key = w.title.toLowerCase();
-      if (have[key]) { skip++; return; }
+      var key = w.title.toLowerCase(), old = have[key];
+      if (old) {
+        // 이 강에 이미 있는 단어: 새로 넣지 않고, 붙여 넣은 뜻·연상으로 고쳐 줌 (같은 목록을 다시 넣어도 두 번 생기지 않음)
+        if (old !== true && (w.mean && w.mean !== old.mean || w.memo && w.memo !== old.memo)) {
+          upd[old.id] = Object.assign({}, old, w.mean ? { mean: w.mean } : {}, w.memo ? { memo: w.memo } : {});
+        }
+        skip++; return;
+      }
       have[key] = true;
       var it = { id: newId('w'), kind: 'word', vol: TV.vol, part: TV.part, title: w.title, mean: w.mean, sk: base + (items.length + 1) * 10, created: now + items.length };
       if (w.memo) it.memo = w.memo;
       items.push(it);
     });
-    if (!items.length) { $('tx-err').textContent = '모두 이 강에 이미 있는 단어입니다.'; return; }
+    // 예문 붙이기: 이번에 넣는 단어 → 이 강에 있던 단어 → 다른 강의 같은 단어 순서로 찾음
+    var byNew = {}; items.forEach(function (it) { byNew[it.title.toLowerCase()] = it; });
+    var byOld = {}; ex.forEach(function (x) { byOld[String(x.title || '').trim().toLowerCase()] = x; });
+    var anyOld = {}; words().forEach(function (x) { var k = String(x.title || '').trim().toLowerCase(); if (k && !anyOld[k]) anyOld[k] = x; });
+    var exOk = 0, exNo = [];
+    pr.exs.forEach(function (e) {
+      var k = e.title.toLowerCase(), t = byNew[k];
+      if (t) { t.ex = e.ex; t.exk = e.exk; exOk++; return; }
+      var o = byOld[k] || anyOld[k];
+      if (o) { upd[o.id] = Object.assign({}, upd[o.id] || o, { ex: e.ex, exk: e.exk }); exOk++; return; }
+      exNo.push(e.title);
+    });
+    var updList = Object.keys(upd).map(function (id) { return upd[id]; });
+    if (!items.length && !updList.length) { $('tx-err').textContent = exNo.length ? '예문을 넣을 단어를 찾지 못했습니다: ' + exNo.slice(0, 5).join(', ') : '모두 이 강에 이미 있는 단어입니다.'; return; }
     $('tx-save').disabled = true;
     var v = TV.vol, p = TV.part;
     $('txdlg').close();
     vol = v; lsSet('jg-vol', vol); setSel(p); pendingJump = true;
-    await MN.putMany(items);
-    toast(vname(v) + ' ' + p + '강에 ' + items.length + '개를 넣었습니다' + (skip ? ' (이미 있는 ' + skip + '개는 뺐습니다)' : ''));
+    await MN.putMany(items.concat(updList));
+    var msg = [];
+    if (items.length) msg.push('단어 ' + items.length + '개');
+    if (exOk) msg.push('예문 ' + exOk + '개');
+    toast(vname(v) + ' ' + p + '강에 ' + msg.join(', ') + '를 넣었습니다' + (skip ? ' (이미 있던 ' + skip + '개는 새로 만들지 않고 뜻·연상만 맞췄습니다)' : '') + (exNo.length ? ' · 단어를 못 찾은 예문 ' + exNo.length + '개: ' + exNo.slice(0, 3).join(', ') : ''));
   });
 
   /* ================= 단어에 사진 붙이기 / 바꾸기 ================= */
