@@ -1386,7 +1386,8 @@ dialog::backdrop { background: transparent; }
       var line = raw.replace(/\u00a0/g, ' ').trim();
       if (!line || /^#/.test(line)) return;
       // 연상 목록 형식: 1. **발음 word** (뜻): 연상
-      var m = line.match(/^\d+\s*[.)]\s*\*\*(.+?)\*\*\s*\(([^)]*)\)\s*:?\s*(.*)$/);
+      var m = line.match(/^\d+\s*[.)]\s*\*\*(.+?)\*\*\s*\(([^)]*)\)\s*:?\s*(.*)$/) ||
+              line.replace(/\*\*/g, '').match(/^\d+\s*[.)]\s*([^(]*?[\u3131-\u318E\uAC00-\uD7A3][^(]*?[A-Za-z][^(]*?)\s*\(([^)]*)\)\s*:?\s*(.*)$/);
       if (m) {
         var toks = m[1].trim().split(/\s+/), k = -1;
         for (var i = 0; i < toks.length; i++) if (/^[A-Za-z][A-Za-z'’-]+$/.test(toks[i])) { k = i; break; }
@@ -1396,7 +1397,7 @@ dialog::backdrop { background: transparent; }
         out.push(last); return;
       }
       // 연상 아래 줄 (- 짝: …) 은 앞 단어 메모에 덧붙임
-      if (/^[-•·]/.test(line)) { if (last) last.memo = (last.memo ? last.memo + '\n' : '') + line.replace(/^[-•·]\s*/, '').replace(/\*\*/g, ''); return; }
+      if (/^[-•·◦○▪▫‣∙]/.test(line)) { if (last) last.memo = (last.memo ? last.memo + '\n' : '') + line.replace(/^[-•·◦○▪▫‣∙]+\s*/, '').replace(/\*\*/g, ''); return; }
       // 간단 형식: 영어 + 한글 뜻  (| 또는 탭으로 나눠도 됨)
       line = line.replace(/^\d+\s*[.)]\s*/, '').replace(/\*\*/g, '');
       var en, ko, sp = line.match(/^(.*?)\s*(?:\||\t)\s*(.*)$/);
