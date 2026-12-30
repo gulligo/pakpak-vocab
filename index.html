@@ -2103,7 +2103,16 @@ dialog::backdrop { background: transparent; }
   }
   function seqUrl(x, part) {
     if (part === 'en') return ttsUrl('en', x.title);
-    return ttsUrl('ko', x.mean);
+    return ttsUrl('ko', koSpeak(x.mean));
+  }
+  // 뜻을 소리로 읽을 때만 기호 정리 (화면 글자는 그대로): ~하다 → 무엇을 하다, ~에 → 무엇에, / → 쉼표
+  function koSpeak(t) {
+    return String(t || '')
+      .replace(/~\s*(?=[하할한해했])/g, '무엇을 ')
+      .replace(/~\s*/g, '무엇')
+      .replace(/\s*\/\s*/g, ', ')
+      .replace(/[·=→↔←⇒()\[\]{}*]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
   }
   // 강별 듣기: 읽는 단어 칸 표시 + 화면 따라가기 (직접 넘기면 5초 쉼)
   var userScrollAt = 0;
