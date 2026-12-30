@@ -2317,12 +2317,26 @@ dialog::backdrop { background: transparent; }
   function exParts(x) {
     var s = String(x.ex || ''); if (!s) return null;
     var m = s.match(/\*([^*]+)\*/);
-    if (m) return { pre: s.slice(0, m.index).replace(/\*/g, ''), ans: m[1], post: s.slice(m.index + m[0].length).replace(/\*/g, '') };
+    if (m) {
+      // *별표* 묶음이 여러 개면 (예: *attributes* her success *to*) 모두 굵게 · 모두 빈칸
+      var segs = [], re = /\*([^*]+)\*/g, last = 0, mt, ans = [];
+      while ((mt = re.exec(s))) {
+        if (mt.index > last) segs.push({ t: s.slice(last, mt.index).replace(/\*/g, '') });
+        segs.push({ t: mt[1], a: true }); ans.push(mt[1]); last = mt.index + mt[0].length;
+      }
+      if (last < s.length) segs.push({ t: s.slice(last).replace(/\*/g, '') });
+      return { pre: s.slice(0, m.index).replace(/\*/g, ''), ans: ans.join(' … '), post: s.slice(m.index + m[0].length).replace(/\*/g, ''), segs: segs };
+    }
     var w = String(x.title || '').trim(); if (!w) return null;
     var mm = s.match(new RegExp('\\b' + reEsc(w) + '\\b', 'i'));
     if (!mm) { var st = w.replace(/(e|y)$/i, ''); if (st.length >= 3) mm = s.match(new RegExp('\\b' + reEsc(st) + '[a-z]*', 'i')); }
     if (!mm) return null;
     return { pre: s.slice(0, mm.index), ans: mm[0], post: s.slice(mm.index + mm[0].length) };
+  }
+  // 예문을 화면용으로: 정답 부분은 fa(글자)로 감쌈
+  function exSeg(q, fa) {
+    var sg = q.segs || [{ t: q.pre }, { t: q.ans, a: true }, { t: q.post }];
+    return sg.map(function (g) { return g.a ? fa(g.t) : esc(g.t); }).join('');
   }
   // 예문 읽기 속도 — 0이 보통, −는 느리게, +는 빠르게 (단어 읽기는 그대로)
   var TTSR = 1, EXS = +lsGet('jg-exspd', 0) || 0, EXR = { '-3': 0.6, '-2': 0.7, '-1': 0.85, '0': 1, '1': 1.15, '2': 1.3 };
@@ -2350,7 +2364,7 @@ dialog::backdrop { background: transparent; }
   function exHtml(x) {
     if (!x.ex) return '';
     var q = exParts(x);
-    var e = q ? esc(q.pre) + '<b>' + esc(q.ans) + '</b>' + esc(q.post) : esc(exPlain(x));
+    var e = q ? exSeg(q, function (t) { return '<b>' + esc(t) + '</b>'; }) : esc(exPlain(x));
     return '<div class="vex" id="v-ex"><div class="e">🔊 ' + e + '</div>' + (x.exk ? '<div class="k">' + esc(x.exk) + '</div>' : '') + spdHtml() + '</div>';
   }
 
@@ -2416,8 +2430,8 @@ dialog::backdrop { background: transparent; }
       pick.splice(Math.floor(Math.random() * (pick.length + 1)), 0, x.title.trim());
       Q.ch = { id: x.id, list: pick };
     }
-    var done = Q.picked !== null, h = '<div class="qsen">' + esc(q.pre) +
-      (done ? '<b style="color:var(--accent)">' + esc(q.ans) + '</b>' : '<span class="bl">?</span>') + esc(q.post) + '</div><div class="qch">';
+    var done = Q.picked !== null, h = '<div class="qsen">' +
+      exSeg(q, function (t) { return done ? '<b style="color:var(--accent)">' + esc(t) + '</b>' : '<span class="bl">?</span>'; }) + '</div><div class="qch">';
     Q.ch.list.forEach(function (t, k) {
       var cls = '';
       if (done) { if (t === x.title.trim()) cls = 'ok'; else if (k === Q.picked) cls = 'ng'; }
