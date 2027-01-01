@@ -1594,24 +1594,9 @@ dialog::backdrop { background: transparent; }
            vs.find(function (v) { return /^en[-_]US/i.test(v.lang); }) ||
            vs.find(function (v) { return /^en/i.test(v.lang); }) || null;
   }
-  var AUD = lsGet('jg-aud', {}), clip = null, prepping = {};
-  function wkey(text) { var w = String(text || '').trim().toLowerCase(); return /^[a-z][a-z' -]*$/.test(w) ? w : ''; }
-  async function prepAudio(text) {
-    var w = wkey(text);
-    if (!w || AUD[w] !== undefined || prepping[w]) return;
-    prepping[w] = true;
-    try {
-      var r = await fetch('https://api.dictionaryapi.dev/api/v2/entries/en/' + encodeURIComponent(w));
-      var url = '';
-      if (r.ok) {
-        var j = await r.json(), list = [];
-        (j || []).forEach(function (e) { (e.phonetics || []).forEach(function (ph) { if (ph.audio) list.push(ph.audio); }); });
-        url = list.find(function (a) { return /-us\.mp3/i.test(a); }) || list[0] || '';
-      }
-      AUD[w] = url; lsSet('jg-aud', AUD);
-    } catch (e) {}
-    prepping[w] = false;
-  }
+  // 사전 녹음(여러 사람 목소리)은 쓰지 않음 — 모든 소리를 구글 여자 목소리 하나로
+  var clip = null;
+  try { localStorage.removeItem('jg-aud'); } catch (e) {}
   function sayMark(on) {
     var b = document.getElementById('v-say');
     if (b) b.classList.toggle('on', on);
@@ -1619,24 +1604,36 @@ dialog::backdrop { background: transparent; }
     if (on) sayMark.t = setTimeout(function () { sayMark(false); }, 2500);
   }
   var AC = {};
-  function ttsUrl(l, t) { return API + '/tts?l=' + l + '&q=' + encodeURIComponent(String(t || '').trim().slice(0, 80)); }
+  function ttsUrl(l, t) { return API + '/tts?l=' + l + '&q=' + encodeURIComponent(String(t || '').trim().slice(0, 80)) + '&v=2'; }
   function gUrl(t) { return ttsUrl('en', t); }
-  function audioFor(t, skipDict) {
-    var key = t.toLowerCase(), w = wkey(t);
-    var url = (!skipDict && w && AUD[w]) || gUrl(t);
+  function audioFor(t) {
+    var key = t.toLowerCase(), url = gUrl(t);
     var a = AC[key];
     if (!a || a._url !== url) {
-      a = new Audio(); a.preload = 'auto'; a._url = url; a._dict = url !== gUrl(t); a.src = url;
+      a = new Audio(); a.preload = 'auto'; a._url = url; a.src = url;
       try { a.load(); } catch (e) {}
       AC[key] = a;
     }
     return a;
   }
+  // 미리 받기는 하나씩 차례로 (한꺼번에 몰리면 구글이 잠깐 막음)
+  var WQ = [], WQon = false;
   function warm(text) {
     var t = String(text || '').trim(); if (!t) return;
-    audioFor(t);
-    var w = wkey(t);
-    if (w && AUD[w] === undefined) prepAudio(w).then(function () { if (AUD[w]) audioFor(t); });
+    var a = AC[t.toLowerCase()];
+    if ((a && a._url === gUrl(t)) || WQ.indexOf(t) >= 0) return;
+    WQ.push(t); if (WQ.length > 12) WQ.shift();
+    if (!WQon) warmPump();
+  }
+  function warmPump() {
+    var t = WQ.shift(); if (!t) { WQon = false; return; }
+    WQon = true;
+    var a = audioFor(t), done = false;
+    var next = function () { if (done) return; done = true; a.removeEventListener('loadeddata', next); a.removeEventListener('error', bad); setTimeout(warmPump, 150); };
+    var bad = function () { if (AC[t.toLowerCase()] === a) AC[t.toLowerCase()] = null; next(); };
+    if (a.readyState >= 2) { next(); return; }
+    a.addEventListener('loadeddata', next); a.addEventListener('error', bad);
+    setTimeout(next, 6000);
   }
   function playAudio(t, a) {
     if (clip && clip !== a) { try { clip.pause(); } catch (e) {} }
@@ -1645,7 +1642,8 @@ dialog::backdrop { background: transparent; }
     var fail = function () {
       if (failed) return; failed = true;
       AC[t.toLowerCase()] = null;
-      if (a._dict) playAudio(t, audioFor(t, true));
+      // 구글이 잠깐 막혔을 수 있으니 1.5초 뒤 한 번 더 — 그래도 안 되면 이번만 폰 음성
+      if (!a._retry) { setTimeout(function () { if (clip !== a) return; var b = audioFor(t); b._retry = true; playAudio(t, b); }, 1500); }
       else ttsSay(t);
     };
     a.onerror = fail;
@@ -1659,8 +1657,6 @@ dialog::backdrop { background: transparent; }
     TTSR = 1;
     sayMark(true);
     playAudio(t, audioFor(t));
-    var w = wkey(t);
-    if (w && AUD[w] === undefined) prepAudio(w);
   }
   function ttsSay(text, retry) {
     if (!('speechSynthesis' in window)) { toast('이 폰에서는 읽어주기를 쓸 수 없습니다'); return; }
@@ -2196,7 +2192,6 @@ dialog::backdrop { background: transparent; }
     if (!SQ.ids.length) { toast('읽을 단어가 없습니다'); return; }
     try { au.pause(); } catch (e) {}
     try { if (clip) clip.pause(); } catch (e) {}
-    SQ.ids.forEach(function (id) { var x = MN.get(id); if (x) prepAudio(x.title); });
     SQ.on = true; SQ.i = 0; SQ.step = 0; SQ.rep = 0; SQ.fails = 0; SQ.retried = false;
     SQ.run = (SQ.run || 0) + 1;
     keepAlive(true);
